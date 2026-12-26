@@ -7,7 +7,8 @@ edit this file, settings, plan or tracker to select a phase. Perform the assigne
 
 ```text
 REPO_ROOT: <absolute project/workspace root>
-WORKFLOW_DIR: <absolute copied workflow package directory>
+WORKFLOW_DIR: <absolute coding-agent directory containing this prompt and workflow-config.json>
+SCRIPT_DIR: <absolute script directory; default WORKFLOW_DIR/../script>
 WORKFLOW_CONFIG_PATH: <absolute settings path; default sibling workflow-config.json>
 IMPLEMENTATION_PLAN_PATH: <absolute approved plan path>
 TRACKER_JSON_PATH: <absolute paired tracker path>

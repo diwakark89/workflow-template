@@ -4,7 +4,8 @@
 
 ```text
 REPO_ROOT: <absolute destination-project root>
-WORKFLOW_DIR: <absolute directory containing this copied workflow package>
+WORKFLOW_DIR: <absolute coding-agent directory containing this prompt and workflow-config.json>
+SCRIPT_DIR: <optional; defaults to WORKFLOW_DIR/../script>
 SOURCE_PLAN_PATH: <source requirements or implementation-plan Markdown path>
 WORKFLOW_CONFIG_PATH: <optional; defaults to WORKFLOW_DIR/workflow-config.json>
 OUTPUT_PLAN_PATH: <optional distinct phased-plan Markdown path>
@@ -14,7 +15,7 @@ FEATURE_SCOPE: <optional approved business feature and hard boundaries>
 
 Resolve repository-relative input paths against REPO_ROOT, never against the workflow package's directory.
 WORKFLOW_DIR is the directory of the prompt file being read; if the prompt is pasted without its location,
-the caller must supply it. Resolve sibling scripts/templates against WORKFLOW_DIR. The settings path, when
+the caller must supply it. Resolve templates and config against WORKFLOW_DIR, and scripts against SCRIPT_DIR (defaulting to WORKFLOW_DIR/../script). The settings path, when
 explicitly relative, is relative to REPO_ROOT. Never modify these reusable templates or settings while planning.
 
 Read the source before choosing an output name. If OUTPUT_PLAN_PATH is omitted, use the project's existing,
@@ -61,7 +62,7 @@ requirements in projects that do not have them. Assigning a stronger model does 
 7. Discover E2E/integration infrastructure only when relevant. Reuse its owner, environment restrictions,
    selectors, auth/test-data handling and commands. Do not require a new top-level test project, reset endpoint,
    framework or seed procedure unless explicitly needed and approved. Keep production changes in their owner.
-8. Read WORKFLOW_CONFIG_PATH and validate it using the sibling workflow_config.py utility. Confirm advertised
+8. Read WORKFLOW_CONFIG_PATH and validate it using SCRIPT_DIR/workflow_config.py. Confirm advertised
    native capabilities for native assignments, and installed/authenticated CLI/model access for external ones.
    Config membership alone does not establish availability. Do not log in, grant permissions or execute feature
    phases while authoring a plan. Surface unavailable required runtimes rather than silently substitute models.
@@ -275,7 +276,7 @@ Markdown/JSON values. Unavailable capabilities or unresolved material decisions 
 After all audit items pass, save both artifacts. Read them back, then run:
 
 ```text
-python <WORKFLOW_DIR>/workflow_config.py --config <WORKFLOW_CONFIG_PATH> --plan <OUTPUT_PLAN_PATH> --tracker <OUTPUT_TRACKER_PATH>
+python <SCRIPT_DIR>/workflow_config.py --config <WORKFLOW_CONFIG_PATH> --plan <OUTPUT_PLAN_PATH> --tracker <OUTPUT_TRACKER_PATH>
 ```
 
 The utility checks structural invariants, not semantic classification or provider availability; report those

@@ -8,7 +8,8 @@ unchanged during execution. Do not retarget input bindings on disk or change the
 
 ```text
 REPO_ROOT: <absolute project/workspace root>
-WORKFLOW_DIR: <absolute copied workflow package directory>
+WORKFLOW_DIR: <absolute coding-agent directory containing this prompt and workflow-config.json>
+SCRIPT_DIR: <optional; defaults to WORKFLOW_DIR/../script>
 WORKFLOW_CONFIG_PATH: <optional; default WORKFLOW_DIR/workflow-config.json>
 PLAN_MD_PATH: <approved phased-plan Markdown path>
 TRACKER_JSON_PATH: <paired execution-tracker JSON path>
@@ -17,14 +18,15 @@ CHECKPOINT_DIR: <optional; default checkpoints beneath the plan's parent>
 ```
 
 Resolve project-relative paths against REPO_ROOT, including an explicitly relative settings path. Sibling
-executor/helper/validator paths always resolve against WORKFLOW_DIR. Read the applicable project/session
+executor template and config resolve against WORKFLOW_DIR; helper and validator scripts resolve against
+SCRIPT_DIR (defaulting to WORKFLOW_DIR/../script). Read the applicable project/session
 instructions, selected plan and settings, and preserve unrelated work. No project name, component path,
 documentation tree, database/test framework or command is assumed by this workflow.
 
-Validate settings and paired artifacts with the sibling utility before selecting work:
+Validate settings and paired artifacts with SCRIPT_DIR/workflow_config.py before selecting work:
 
 ```text
-python <WORKFLOW_DIR>/workflow_config.py --config <WORKFLOW_CONFIG_PATH> --plan <PLAN_MD_PATH> --tracker <TRACKER_JSON_PATH>
+python <SCRIPT_DIR>/workflow_config.py --config <WORKFLOW_CONFIG_PATH> --plan <PLAN_MD_PATH> --tracker <TRACKER_JSON_PATH>
 ```
 
 The validator is offline and read-only. It does not prove semantic ownership/classification, live model
@@ -109,11 +111,11 @@ do not invent lifecycle APIs or interfere with unrelated agents. Capacity/spawn 
 
 ### External runtime
 
-Save a temporary UTF-8 handoff outside tracked project files and invoke the sibling helper with separate
+Save a temporary UTF-8 handoff outside tracked project files and invoke SCRIPT_DIR/run-antigravity-phase.py with separate
 arguments using the project's supported Python 3.11+ interpreter:
 
 ```text
-python <WORKFLOW_DIR>/run-antigravity-phase.py --config <WORKFLOW_CONFIG_PATH> --repo-root <REPO_ROOT> --handoff-file <temporary-file> --model <selected-model> --effort high --timeout-seconds 1800
+python <SCRIPT_DIR>/run-antigravity-phase.py --config <WORKFLOW_CONFIG_PATH> --repo-root <REPO_ROOT> --handoff-file <temporary-file> --model <selected-model> --effort high --timeout-seconds 1800
 ```
 
 Remove the handoff after the attempt. The helper starts a fresh agy process with shell=False, explicit

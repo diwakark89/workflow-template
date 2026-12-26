@@ -479,7 +479,7 @@ def run_phase(repo_root: str | Path, handoff_file: str | Path, model: str | None
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, help="Defaults to workflow-config.json beside this script")
+    parser.add_argument("--config", type=Path, help="Defaults to ../coding-agent/workflow-config.json relative to this script")
     parser.add_argument("--repo-root", required=True)
     parser.add_argument("--handoff-file", required=True)
     parser.add_argument("--model", required=True)

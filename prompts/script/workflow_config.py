@@ -15,7 +15,7 @@ import re
 import sys
 from typing import Any
 
-DEFAULT_CONFIG = Path(__file__).resolve().with_name("workflow-config.json")
+DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "coding-agent" / "workflow-config.json"
 RUNTIMES = frozenset(("codex", "antigravity"))
 STATUSES = frozenset(("pending", "completed", "blocked"))
 LEVELS = {"low": 0, "medium": 1, "high": 2}

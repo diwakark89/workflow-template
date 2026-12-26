@@ -2,8 +2,8 @@
 
 ## Inputs
 
-TEMPLATE_ROOT: C:\DK_World\IT\MyProjects\Documents-Template\prompts
-PROJECT_ROOT: C:\DK_World\IT\MyProjects\simple-german-learn
+TEMPLATE_ROOT: <absolute path to this repository's prompts directory>
+PROJECT_ROOT: <absolute path to target project root>
 PROJECT_PROMPTS_DIR: prompts
 ADDITIONAL_AUTHORIZED_REFERENCE_FILES: []
 

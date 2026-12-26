@@ -12,7 +12,9 @@ import unittest
 
 import workflow_config as workflow
 
-PACKAGE = Path(__file__).resolve().parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROMPTS_ROOT = SCRIPT_DIR.parent
+WORKFLOW_DIR = PROMPTS_ROOT / "coding-agent"
 
 
 def entry(config, index=1, complexity="medium", ownership="frontend", rule="fallback"):
@@ -131,7 +133,7 @@ class ArtifactTests(unittest.TestCase):
 
     def test_empty_template_is_valid_for_no_remaining_work(self):
         self.assertEqual(workflow.validate_artifacts("# All requirements already satisfied", [], self.config), [])
-        self.assertEqual(workflow.read_json(PACKAGE / "phased-implementation-execution-tracker.json"), [])
+        self.assertEqual(workflow.read_json(WORKFLOW_DIR / "phased-implementation-execution-tracker.json"), [])
 
     def test_absent_execution_inherits_without_task_reclassification(self):
         self.rows[0].pop("execution")
@@ -313,7 +315,8 @@ class PortabilityTests(unittest.TestCase):
                 for owner in owners:
                     (root / owner).mkdir(parents=True)
                 package = root / "tools" / "workflow kit"
-                shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+                shutil.copytree(WORKFLOW_DIR, package / "coding-agent", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+                shutil.copytree(SCRIPT_DIR, package / "script", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
                 docs = root / "notes"
                 docs.mkdir()
                 rows = [entry(config), entry(config, 2, "low", "non_frontend", "mechanical")]
@@ -321,23 +324,23 @@ class PortabilityTests(unittest.TestCase):
                 plan.write_text(plan_for(rows, config), encoding="utf-8")
                 tracker.write_text(json.dumps(rows), encoding="utf-8")
                 before = (plan.read_bytes(), tracker.read_bytes())
-                result = subprocess.run([sys.executable, "-B", str(package / "workflow_config.py"), "--plan", str(plan), "--tracker", str(tracker)], cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
+                result = subprocess.run([sys.executable, "-B", str(package / "script" / "workflow_config.py"), "--plan", str(plan), "--tracker", str(tracker)], cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 value = json.loads(result.stdout)
                 self.assertEqual(value["phases"], 2)
                 self.assertFalse(value["availability_checked"])
                 self.assertFalse(value["semantic_classification_checked"])
                 self.assertEqual((plan.read_bytes(), tracker.read_bytes()), before)
-                result = subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", str(package), "-p", "test_run_antigravity_phase.py", "-q"], cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
+                result = subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", str(package / "script"), "-p", "test_run_antigravity_phase.py", "-q"], cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_cli_config_override_and_paired_arguments(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             config = root / "custom.json"
-            config.write_bytes((PACKAGE / "workflow-config.json").read_bytes())
+            config.write_bytes((WORKFLOW_DIR / "workflow-config.json").read_bytes())
             for args, code in ((["--config", str(config)], 0), (["--plan", "missing.md"], 1), (["--tracker", "missing.json"], 1), (["--config", "missing.json"], 1)):
-                result = subprocess.run([sys.executable, "-B", str(PACKAGE / "workflow_config.py"), *args], cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
+                result = subprocess.run([sys.executable, "-B", str(SCRIPT_DIR / "workflow_config.py"), *args], cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
                 self.assertEqual(len(result.stdout.splitlines()), 1)
                 self.assertEqual(json.loads(result.stdout)["status"], "VALID" if code == 0 else "INVALID")
