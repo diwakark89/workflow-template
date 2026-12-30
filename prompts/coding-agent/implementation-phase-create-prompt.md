@@ -2,36 +2,90 @@
 
 ## Inputs and authorized output
 
+Supply the source Markdown path in the request that invokes this prompt.
+
 ```text
-REPO_ROOT: <absolute destination-project root>
-WORKFLOW_DIR: <absolute coding-agent directory containing this prompt and workflow-config.json>
-SCRIPT_DIR: <optional; defaults to WORKFLOW_DIR/../script>
-SOURCE_PLAN_PATH: <source requirements or implementation-plan Markdown path>
-WORKFLOW_CONFIG_PATH: <optional; defaults to WORKFLOW_DIR/workflow-config.json>
-OUTPUT_PLAN_PATH: <optional distinct phased-plan Markdown path>
-OUTPUT_TRACKER_PATH: <optional; defaults to OUTPUT_PLAN_PATH with .json extension>
-FEATURE_SCOPE: <optional approved business feature and hard boundaries>
+SOURCE_PLAN_PATH: <path/to/source-requirements-or-tdd.md>
 ```
 
-Resolve repository-relative input paths against REPO_ROOT, never against the workflow package's directory.
-WORKFLOW_DIR is the directory of the prompt file being read; if the prompt is pasted without its location,
-the caller must supply it. Resolve templates and config against WORKFLOW_DIR, and scripts against SCRIPT_DIR (defaulting to WORKFLOW_DIR/../script). The settings path, when
-explicitly relative, is relative to REPO_ROOT. Never modify these reusable templates or settings while planning.
+`SOURCE_PLAN_PATH` is the only required input. Ask for a readable Markdown path if the request leaves it
+missing, ambiguous, or invalid. Accept optional `FEATURE_SCOPE` for approved feature boundaries and
+optional `WORKFLOW_CONFIG_PATH` for alternate settings.
 
-Read the source before choosing an output name. If OUTPUT_PLAN_PATH is omitted, use the project's existing,
-unambiguous implementation-plan location and descriptive naming convention. If none exists, save alongside
-the source as <source-stem>-phased-implementation-plan.md. Ensure normalized/resolved source and output paths
-are distinct; if a derived name collides, choose a distinct descriptive suffix rather than overwrite a file.
-Do not overwrite unrelated existing outputs; ask only when their intended replacement is unclear.
+Use the active repository root as `REPO_ROOT` (`git rev-parse --show-toplevel` in a Git checkout).
+When reading this prompt from disk, use its directory as `WORKFLOW_DIR` and its parent as `PROMPTS_ROOT`.
+When the prompt is pasted without its location, use `REPO_ROOT/prompts` as `PROMPTS_ROOT` and
+`PROMPTS_ROOT/coding-agent` as `WORKFLOW_DIR`. Set `SCRIPT_DIR` to `PROMPTS_ROOT/script`.
+Find prompt and template files in `WORKFLOW_DIR` and Python scripts in `SCRIPT_DIR`.
+Resolve `WORKFLOW_CONFIG_PATH` using the **active coding agent** (never mix runtimes or models across configs):
 
-Creating this plan authorizes saving BOTH its Markdown and companion JSON tracker after all material decisions
-are resolved and the quality audit passes. Do not implement the feature, run deployments/migrations against
-live systems, change credentials/global settings, commit, push, or edit the source requirements.
+| Active coding agent | Selected config file | Sole runtime |
+| --- | --- | --- |
+| ChatGPT / Codex | `WORKFLOW_DIR/chatgpt-workflow-config.json` | `codex` |
+| Claude | `WORKFLOW_DIR/claude-workflow-config.json` | `claude` |
+| Gemini / Antigravity | `WORKFLOW_DIR/gemini-workflow-config.json` | `antigravity` |
+
+- If `WORKFLOW_CONFIG_PATH` is explicitly supplied, validate that it defines **exactly one runtime** and
+  matches the intended coding agent; never silently fall back to another config file.
+- If `WORKFLOW_CONFIG_PATH` is omitted and the active coding agent cannot be unambiguously identified,
+  **stop and ask the user** which config file to use—never guess or combine models from different configs.
+
+Resolve relative source and settings paths against `REPO_ROOT`. Treat the reusable prompts, templates, and
+settings as read-only.
+
+Read the source before deriving `OUTPUT_PLAN_PATH` and `OUTPUT_TRACKER_PATH`. If the repository has an
+established implementation-plan directory, save there; otherwise save beside the source document. Lowercase
+the source filename stem, replace runs of spaces and underscores with hyphens, and shorten a terminal version
+of the form `v<N>.0` to `v<N>`. Append `-phased-implementation-plan` to form the shared basename, then use
+`.md` for the plan and `.json` for the tracker. If either path exists, use the first available shared suffix
+(`-2`, `-3`, and so on) before each extension. Check that the resolved paths are distinct from the source
+and recheck both before saving.
+
+In Plan Mode or a read-only session, present the proposed plan and both output paths in chat.
+In an authorized write session, save both files after resolving all material decisions and passing the
+quality audit. Do not implement the feature, run deployments/migrations against live systems, change
+credentials/global settings, commit, push, or edit the source requirements.
+
+## Target repository requirements and discovery
+
+Treat the repository's root and nested instruction files (for example `AGENTS.md`), architecture documentation,
+and documentation index as the entry points. Cite the relevant sections in the plan so each worker can look
+them up once. Include phase-specific implications only.
+
+- Follow component-level instructions, design-system/accessibility guidance, and existing test harnesses for
+  frontend/client work. Reuse existing E2E fixtures and use isolated local resources.
+- List the exact files each phase may write for every backend, worker, library, or shared component, and follow
+  their owner instructions. Release and deployment steps need the user's explicit request.
+- Follow the repository's database schema and migration policy (tool, numbering convention, bootstrap, and
+  test-database strategy). Recheck migration numbering before edits. Require fresh and applicable upgrade
+  proof where the project uses database-backed tests. Do not add unauthorized standalone SQL.
+- Apply current security, data-handling, and external-provider rules to the exact work and fixtures. Keep
+  live evidence and release requirements at their approved boundaries.
+- Store phase evidence, receipts, and verification logs in the repository's implementation-plan/checkpoint
+  location (for example `checkpoints/<plan-basename>-phase-<N>-checkpoint.md` beneath the plan's parent),
+  never inside feature reference documentation. A phase updates affected feature and sub-feature documents
+  to describe the current resulting behavior.
+- Name operational runbooks for an operator's job, never for a phase. Update existing runbooks in place and
+  create a new one only for a new job.
+- Follow the repository's documentation templates for affected feature docs, ADRs, runbooks, and Code Touch Maps.
+
+The planner selects applicable checks from current manifests and documents exact cwd, target,
+fixtures/services, acceptance role, and evidence level. Specify how the worker prepares authorized local
+fixtures and starts, isolates, and cleans up any owned resources. Resolve new dependency or live credential
+requirements before scheduling a phase that needs them.
+
+New `phase-status-v1` plans use worker-owned verification and the scoped command authority granted by the
+repository's instructions. Use the workflow README for explicitly requested `compact-json-v1` / `legacy`
+compatibility and external grants. Validate the planning artifacts with the offline workflow utilities.
 
 ## Goal and authority
 
-Produce a decision-complete plan whose independently executable phases need no new product, architecture,
-ownership, interface, migration, compatibility, validation, or test-scope decisions at execution time.
+Produce a decision-complete plan in which a single worker can implement, verify, document and clean up each
+phase using the approved tools and scope. Resolve material product, architecture, ownership, interface,
+migration, compatibility, validation and test-scope decisions during planning. Track real content approval,
+live provider proof and release authorization as operational milestones when the approved local evidence
+satisfies the engineering phase. Resolve them as prerequisites before dispatch when engineering acceptance
+itself depends on them.
 
 Follow the session's instruction hierarchy and explicit user boundaries, then applicable root/nested repository
 instructions, protected invariants, and canonical project rules. Use live code/configuration/tests and current
@@ -46,10 +100,10 @@ requirements in projects that do not have them. Assigning a stronger model does 
 
 ## Targeted repository discovery
 
-1. Establish REPO_ROOT, Git status and unrelated edits. For a non-Git project capture a file/hash baseline and
+1. Establish `REPO_ROOT`, Git status and unrelated edits. For a non-Git project capture a file/hash baseline and
    document the review/whitespace alternative; never claim a Git check ran when unavailable.
-2. Read applicable repository instructions. Discover authoritative documentation entrypoints from instructions,
-   existing documentation indexes, manifests and relevant feature docs; no particular docs tree is mandatory.
+2. Read applicable repository instructions, documentation indexes, architecture guides, relevant feature docs,
+   documentation templates and component instructions; inspect current manifests and tests.
 3. Follow relevant ownership maps to live files. Identify actual components/packages and their boundaries from
    the repository. Inspect only likely owners, consumers and representative tests before expanding searches.
 4. For frontend work, discover design-system/accessibility guidance and existing components. Record absent
@@ -62,13 +116,21 @@ requirements in projects that do not have them. Assigning a stronger model does 
 7. Discover E2E/integration infrastructure only when relevant. Reuse its owner, environment restrictions,
    selectors, auth/test-data handling and commands. Do not require a new top-level test project, reset endpoint,
    framework or seed procedure unless explicitly needed and approved. Keep production changes in their owner.
-8. Read WORKFLOW_CONFIG_PATH and validate it using SCRIPT_DIR/workflow_config.py. Confirm advertised
-   native capabilities for native assignments, and installed/authenticated CLI/model access for external ones.
-   Config membership alone does not establish availability. Do not log in, grant permissions or execute feature
-   phases while authoring a plan. Surface unavailable required runtimes rather than silently substitute models.
+8. Read `WORKFLOW_CONFIG_PATH` and validate it using `SCRIPT_DIR/workflow_config.py`. Check advertised native
+   spawn, event wait, model and effort support for native assignments. For `codex` this is the native spawn
+   tool's model/effort list; for `claude` confirm the Agent tool accepts the model alias (`opus`, `sonnet`,
+   `haiku`) mapped from each configured model ID and the `effort` parameter. Resolve known
+   incompatibilities and record any host capability that must be confirmed in the execution session. For
+   selected external assignments check installed/authenticated CLI/model access. For an authorized read-only
+   `agy models` check, follow `PROMPTS_ROOT/README.md`'s existing sign-in and host command approval procedure
+   if the sandbox hides the existing sign-in; a keyring/state/network access denial alone does not establish
+   that the user is signed out. Project files grant no host permissions. Do not log in, grant blanket
+   permissions or execute feature phases while authoring a plan. Surface unavailable required runtimes. A
+   native-only plan needs no external CLI check, command manifest or external grants.
 
-Confirm every cited owner path and symbol. For a new item, identify the existing parent and naming convention;
-label genuinely new names as proposed. Do not invent existing endpoints, fields, schemas, commands or tests.
+Verify existing reference paths against the checkout and confirm cited headings, owner symbols and commands.
+Use repository-relative paths and optional Markdown fragments in `references`. Verify in-plan links against
+the Markdown being saved. For proposed files, verify the parent and label the file as proposed.
 
 ## Reconcile requirements and ownership
 
@@ -91,18 +153,22 @@ does not authorize another production owner. Component-owned validation, securit
 handling and tests belong with that component. Server-side guarantees remain backend-owned; consuming an
 existing contract from the frontend does not transfer its ownership.
 
-For every dependency identify a C-NN provider contract, its exact consumer and an executable provider readiness
-check. Dependencies must be necessary and minimal, not shared-module or chronological guesses. Split provider
-subcontracts when consumers need independently testable subsets. Stable behavior predating this feature is an
-existing prerequisite, not a fabricated dependency on a new phase.
+For every dependency identify a `C-NN` provider contract, its exact consumer and an executable provider
+readiness check. Dependencies must be necessary and minimal, not shared-module or chronological guesses. Split
+provider subcontracts when consumers need independently testable subsets. Stable behavior predating this
+feature is an existing prerequisite, not a fabricated dependency on a new phase.
 
-State either an exact preauthorized prerequisite repair budget (files, behavior, provider test, docs, exclusions)
-or a hard-stop rule. Never allow arbitrary provider reconstruction, changes to protected invariants, or cascading
-through a third phase. Do not put missing domain behavior into a controller, adapter or UI consumer.
+Trace directly affected tests, fixtures and harness configuration from the code and the planned checks. Include
+their exact paths and permitted adjustments in the phase when already covered by the user's authorization.
+For each direct provider prerequisite, specify any authorized repair by exact files, permitted change, provider
+check to rerun and companion docs. When the repair cannot be authorized in the consumer, put predictable work
+in the owning phase before the consumer. Any remaining genuine scope boundary is a hard stop. Never allow
+arbitrary provider reconstruction, changes to protected invariants, or cascading through a third phase. Do not
+put missing domain behavior into a controller, adapter or UI consumer.
 
 ## Phase execution budget
 
-Size for one worker attempt covering production work, owned tests, required docs and a small authorized repair.
+Size for one worker attempt covering production work, owned tests, required docs, authorized repairs and cleanup.
 Default to one primary contract. A second is permitted only when inseparable in the same owner/test fixture.
 More than two contracts, roughly six production/config files, roughly eight integration/E2E scenario groups,
 or independent subsystems triggers a split at an independently testable contract boundary. These are soft
@@ -114,36 +180,40 @@ integration/E2E or documentation phases only for real remaining work; do not def
 
 ## Complexity and configurable model routing
 
-Prefix every core implementation task with [low], [medium], or [high]. Phase complexity is the highest core
-task complexity. File/test counts and routine companion documentation do not independently raise complexity.
+Prefix every core implementation task with `[low]`, `[medium]`, or `[high]`. Phase complexity is the highest
+core task complexity. File/test counts and routine companion documentation do not independently raise complexity.
 
 | Complexity | Implementation reasoning |
 | --- | --- |
-| low | Localized, fully specified established patterns; isolated mappings, cleanup or fixture/presentation changes |
-| medium | Bounded established-contract features; standard forms, tables, filters, hooks, pagination, loading/errors and straightforward validation |
-| high | Coupled state/workflows, stale drafts, revision conflicts, bulk mixed outcomes, polling plus recovery, complex editors/custom interactive visualizations or substantial reasoning |
+| `low` | Localized, fully specified established patterns; isolated mappings, cleanup or fixture/presentation changes |
+| `medium` | Bounded established-contract features; standard forms, tables, filters, hooks, pagination, loading/errors and straightforward validation |
+| `high` | Coupled state/workflows, stale drafts, revision conflicts, bulk mixed outcomes, polling plus recovery, complex editors/custom interactive visualizations or substantial reasoning |
 
 Determine frontend ownership from the primary writable component, not a feature heading or companion docs.
-Apply routing.frontend[complexity] FIRST for frontend work, including cleanup and critical frontend changes.
-Under the shipped defaults low/medium use the configured external model and high uses the configured native
-frontend model. There is no separate security/risk override of that frontend mapping.
+Apply `routing.frontend[complexity]` FIRST for frontend work, including cleanup and critical frontend changes.
+Every config file defines **exactly one runtime** (`chatgpt-workflow-config.json` → `codex`,
+`claude-workflow-config.json` → `claude`, `gemini-workflow-config.json` → `antigravity`), all with
+worker-owned verification. Every phase in a single plan and tracker must use that same single runtime;
+never mix Codex, Claude, and Gemini models in one plan or tracker. Apply the selected frontend mapping
+directly and plan and execute a given plan with the same settings file.
 
-For non-frontend phases apply the first matching configured routing.non_frontend rule:
+For non-frontend phases apply the first matching configured `routing.non_frontend` rule:
 
-1. critical_or_complex: changes to critical security/data-integrity invariants, transactions/idempotency/
+1. `critical_or_complex`: changes to critical security/data-integrity invariants, transactions/idempotency/
    concurrency, complex algorithms/calculations, novel integrations or substantial cross-component coordination.
-2. mechanical: small fully specified pattern-based DTOs, adapters, validation, configuration, repetition and
+2. `mechanical`: small fully specified pattern-based DTOs, adapters, validation, configuration, repetition and
    focused tests, without preceding critical/complex changes.
-3. bounded: eligible established integrations, scoped fixes and evidence-grounded documentation.
-4. fallback: cannot confidently qualify for the preceding lighter categories.
+3. `bounded`: eligible established integrations, scoped fixes and evidence-grounded documentation.
+4. `fallback`: cannot confidently qualify for the preceding lighter categories.
 
 Established contracts, existing authorization guards, straightforward fully specified persistence patterns,
-routine tests and companion docs do not automatically imply critical_or_complex. Assess the whole phase and
+routine tests and companion docs do not automatically imply `critical_or_complex`. Assess the whole phase and
 the risk it introduces. No target model distribution is required. The orchestrator's model stays unchanged.
 
-Runtime/model allowlists and mappings have ONE authority: workflow-config.json, optionally overridden by the
-explicit settings path. High reasoning is required for new assignments; actual support must be checked.
-New entries preserve index, verbatim phase heading and initial pending status, and add these five strings:
+Use the resolved `WORKFLOW_CONFIG_PATH` as the single authority for runtime/model allowlists and mappings
+per invocation. High reasoning is required for new assignments. Verify support through the runtime's
+advertised capabilities and record the settings path used for execution.
+New entries preserve `index`, verbatim phase heading and initial `pending` status, and add these five strings:
 
 ```json
 "execution": {
@@ -155,8 +225,8 @@ New entries preserve index, verbatim phase heading and initial pending status, a
 }
 ```
 
-Replace every placeholder. Copy all five exact values into the Markdown phase's Execution model section.
-Also record Verification ownership from the selected runtime settings. The tracker selects execution; a
+Replace every placeholder. Copy all five exact values into the Markdown phase's **Execution model** section.
+Also record **Verification ownership** from the selected runtime settings. The tracker selects execution; a
 Markdown contradiction blocks execution. Entirely absent execution and older complete three-field native
 objects are compatibility paths only: never generate them for a new plan or retrofit completed artifacts.
 
@@ -173,7 +243,7 @@ Use these numbered sections so execution can read only the selected phase's cont
    approved non-implementation disposition. Account for every source requirement.
 5. **Component boundary matrix:** actual component/concern, involved/excluded, evidence, writable scope and
    mandatory documentation/test companions. Do not convert excluded rows into phases.
-6. **Dependency contract matrix:** C-NN, provider/consumer, exact interface/invariant, runnable provider check,
+6. **Dependency contract matrix:** `C-NN`, provider/consumer, exact interface/invariant, runnable provider check,
    readiness evidence required, bounded repair or hard stop. Identify the exact consumer of every edge.
 7. **Interfaces and data ownership:** repository-grounded APIs/types/schema/config/data flow, auth/ownership,
    validation, failure/retry/idempotency behavior and compatibility/migration decisions where relevant.
@@ -187,6 +257,11 @@ Use one heading `### Phase N — <single owner or concern and deliverable>` and 
 Implementation tasks are the only list that determines complexity; label each list item there, including
 nested core tasks. Put companion prose/check lists in their own sections.
 
+Every new plan must include the literal global marker `Worker result protocol: phase-status-v1` outside
+code fences. Each executable pending phase must include the two worker sections below. Do not generate an
+old status-only contract. The validator applies the new contract only to pending/blocked entries, preserving
+unmarked legacy plans and completed history.
+
 **Execution model**
 
 - `runtime`: `<configured runtime>`
@@ -197,89 +272,67 @@ nested core tasks. Put companion prose/check lists in their own sections.
 
 **Verification ownership**
 
-Write exactly `worker` or `coordinator` on the first line, resolved from settings, then explain as needed.
-For coordinator-owned checks the coordinator executes
-prerequisites and acceptance commands; the worker implements code/tests/docs using file tools only.
+Write exactly `worker` on the first line for `phase-status-v1`, matching the selected runtime settings.
+A coordinator-owned setting is a preflight blocker, never an automatic settings edit or transfer of checks.
+Only explicitly requested `compact-json-v1` / `legacy` compatibility supports coordinator-owned file-only workers.
 
-**Goal and deliverable**
+**Worker handoff**
 
-Observable completed behavior, current behavior and the exact remaining gap.
+State the deliverable, primary owner, and exact writable production, test, fixture, docs and report paths.
+List the direct consumed/produced contracts and link to the exact shared decisions and source sections needed
+by this phase. Give approved fixture setup, protected boundaries, predictable recovery and exact allowed repair
+paths with the readiness check ID. Record material phase-specific behavior choices once, beside the task they
+affect. Reference check IDs here and put command, cwd and environment details in the contract.
 
-**Primary writable scope**
+**Worker contract**
 
-One primary component/concern; exact production/config/migration and test/fixture paths, proposed new items,
-and explicit protected boundaries. Record why the component is frontend or non-frontend for routing.
-
-**Companion documentation**
-
-Exact docs required by project instructions or affected behavior, with update scope. If none are required,
-say why with evidence; never force a foreign docs tree or manufacture an edit to already-correct docs.
+Write one fenced `json` object with exactly `protocol` (`phase-status-v1`), `evidence_path` (the assigned
+repository-relative checkpoint report), `checks`, `references`, and `additional_verification` (the bounded
+policy above). Each check has exactly `id` (unique lowercase slug, no reserved `extra-*` prefix), `stage`
+(`prerequisite` or `acceptance`), `argv` (concrete command array), `cwd` (repository-relative or `.`), `env`
+(explicit overrides), and `expected_evidence` (gate, fixtures/services, tool versions and evidence level).
+Every listed check is required; optional worker-selected checks receive `extra-*` IDs in the report. Include
+at least one instruction/source reference. Resolve real commands and pinned toolchain, never placeholders;
+the coordinator supplies platform-specific executable resolution and invocation environment in the handoff.
 
 **Implementation tasks**
 
-1. [low] Replace this illustrative task with ordered repository-grounded tasks and their assessed labels.
-
-**Contracts produced**
-
-C-NN interface/invariant, owner symbol, provider proof and runnable focused check, or None for a terminal phase.
-
-**Prerequisites and bounded repair**
-
-Each consumed C-NN and its exact consumer, check/cwd/environment, failure meaning, named repair files/test/docs
-or hard stop. Also list stable existing prerequisites separately. No inferred transitive prerequisites.
-
-**Interfaces and behavior**
-
-Exact contracts/data flow, validation/security, concurrency/idempotency, errors, compatibility and migration
-behavior relevant to this phase. Mark irrelevant concerns with evidence, not invented implementation work.
-
-**Design constraints**
-
-Applicable discovered design/accessibility rules and same-phase updates for new patterns, or no visual impact.
-
-**Tests and validation**
-
-Concrete acceptance-critical scenario groups, owner fixtures, exact commands and cwd, required services,
-what each check proves, broader checks and known unrelated baseline. Identify verification ownership clearly.
-Do not claim mocks/unit checks prove database, browser, deployment or live-provider acceptance.
-
-**Checkpoint boundaries**
-
-Small resumable boundaries with exact compile/focused-check evidence and authorized checkpoint path. For
-coordinator-owned checks a worker may propose a boundary, but only coordinator checks verify it. A bounded
-prerequisite-only repair can use the one continuation; it does not grant a second continuation allowance.
-
-**Resumable execution order**
-
-Exact critical behavior/test increments, broader checks and required docs; identify the next action at a stop.
+Give ordered, complexity-labelled implementation and test increments. Include behavior, interfaces, errors,
+security, compatibility, design and migration details where relevant. Add companion doc updates and a useful
+save point for work that needs it. Link to shared requirements for any details already specified elsewhere.
 
 **Acceptance criteria**
 
-Observable behavior and contract evidence, required tests/docs, scope preservation and failure/stop conditions.
-Acceptance criteria, tasks, produced contracts and checks must agree.
-
-**Exclusions and later work**
-
-Protected components, unrelated behavior and explicitly deferred ownership. No generic cleanup/upgrade allowance.
+Map observable behavior and scenarios to required check IDs and exact deliverables. State what each evidence
+level proves. Where repository rules permit diagnostic baseline failures, record the pre-change command and
+failure signature while requiring the phase gates to pass. Include cleanup and unresolved stop conditions.
 
 ## Quality audit and save
 
 Audit requirement coverage, one-phase atomic ownership, live paths/commands, minimal dependency edges,
 complete provider contracts, bounded repairs, project-specific docs/design/database/E2E rules, execution-size
-limits, checkpoints, resolved decisions and preserved source/unrelated changes. Simulate every phase as a
-fresh worker reading only its supplied context; no phase can invent a missing provider or unresolved decision.
+limits, checkpoints, resolved decisions and preserved source/unrelated changes. Walk through every phase as a
+fresh worker reading only its supplied context. Check that it can provision its authorized fixtures, recover
+from expected scoped failures, run focused and required broader checks, record evidence and clean up. Resolve
+gaps in ownership, approvals or acceptance before saving.
 
 Check every core-task label, maximum phase complexity, semantic ownership and ordered routing rationale.
-Verify settings membership AND actual runtime/model capability. Check verification ownership and the five
-Markdown/JSON values. Unavailable capabilities or unresolved material decisions prevent finalization.
+Verify settings membership, single-runtime isolation (every phase uses the sole runtime declared by the
+selected config; no mixed models across agents), and advertised runtime/model capability. Identify what
+requires confirmation at dispatch. Check verification ownership and the five Markdown/JSON values. Known
+incompatible selections, multi-runtime configs, mixed runtimes, or unresolved material decisions prevent
+finalization.
+Audit the `phase-status-v1` marker, complete handoff/worker-contract sections, exact required check IDs and
+evidence path, bounded additional verification policy, and both completed/blocked outcomes. A fresh worker must
+have enough context to investigate and verify without inventing scope. Missing contract data prevents save.
 
-After all audit items pass, save both artifacts. Read them back, then run:
+After all audit items pass, save both artifacts. Read them back, then run with the resolved paths:
 
 ```text
-python <SCRIPT_DIR>/workflow_config.py --config <WORKFLOW_CONFIG_PATH> --plan <OUTPUT_PLAN_PATH> --tracker <OUTPUT_TRACKER_PATH>
+python -B "<SCRIPT_DIR>/workflow_config.py" --config "<WORKFLOW_CONFIG_PATH>" --plan "<OUTPUT_PLAN_PATH>" --tracker "<OUTPUT_TRACKER_PATH>"
 ```
 
 The utility checks structural invariants, not semantic classification or provider availability; report those
 separately from the planner's reviewed audit. Run the project's whitespace/review checks on the two outputs
-(git diff --check when available), confirm only authorized outputs changed, and summarize saved paths, phase
+(`git diff --check` when available), confirm only authorized outputs changed, and summarize saved paths, phase
 counts/assignments, verification ownership, audit results and external acceptance limits. Do not execute phases.

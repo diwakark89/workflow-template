@@ -1,194 +1,124 @@
-# Feature: <Human-readable feature name>
+# <Feature name in plain words>
 
 <!--
-Authoring guidance:
-- Write for a human who does not already know this feature, then provide engineering routing details.
-- Keep the Overview to two or three short paragraphs. Explain the capability, problem, current
-  experience, and outcome; do not merely restate the feature name or list components.
-- Describe only evidence-backed behavior. Never present planned behavior as implemented.
-- Label current, limited, unresolved, and FUTURE behavior separately.
-- Link to detailed sub-feature, API, database, and data-flow documents instead of duplicating them.
-- Replace every placeholder. For an irrelevant component or concern, write
-  "Not applicable — <reason>" rather than leaving an empty or generic row.
+Delete this comment in the finished document. Rules: templates/README.md (or the repo's copy of it)
+- Describe how the feature works today. No history, phase numbers or plan codes.
+- When code is removed, delete what describes it.
+- About 250 lines at most. Table cells: two sentences, about 25 words.
+- Replace every placeholder. Delete an optional section rather than fill it with filler.
 -->
 
 ## Human Orientation
 
 ### Overview
 
-<In two or three short paragraphs, explain what this business capability is, who it serves, the
-problem it solves, what users can do today, and the outcome it creates. Mention an important
-boundary or relationship to another feature only when it is necessary to understand the big
-picture. Do not use this section as a component inventory or implementation history.>
+<Paragraph 1: what this capability is, who it is for and what problem it solves.>
+
+<Paragraph 2: what those people can do today, and what they get out of it.>
+
+<Paragraph 3, only if needed: the one limit a reader must know first, such as "local only".>
 
 ### Feature Snapshot
 
 | Field | Summary |
 | --- | --- |
-| Business capability | <One-sentence description of the capability> |
-| Primary actors | <Users, administrators, operators, or systems that interact with it> |
-| User value | <The practical outcome or problem solved> |
-| Current state | <Use the relevant project labels, such as `COMPLETED`, `MVP`, `FUTURE`, `IDEA`, or `FINALIZED`, followed by a short evidence-based explanation> |
-| Main entry points | <Primary user-visible routes, workflows, jobs, or operational entry points> |
-| Primary components | <Components that own the current behavior> |
-| Key boundaries | <Most important exclusions, ownership boundaries, or protected invariants> |
+| Status | `LIVE` / `LOCAL_ONLY` / `FUTURE` / `IDEA`: <short reason> |
+| Used by | <actors> |
+| Value | <the practical outcome> |
+| Where it starts | <screens, routes or jobs> |
+| Turned on by | <flags, or "always on"> |
+| Never does | <the most important boundary or invariant> |
 
-### Actors and User Value
+### What people can do today
 
-| Actor | Need or goal | Value provided |
-| --- | --- | --- |
-| <Actor> | <What the actor needs to accomplish> | <How this feature helps> |
+<Grouped by actor. Observable behavior only: what they see, do and receive.>
 
-### Current User Experience
+- **<Actor>:** <what they can do>
+- **<Actor>:** <what they can do>
 
-<Describe the observable experience that exists now. Focus on what the actor can see, do, or
-receive rather than classes, endpoints, or tables. Include important administrator or operator
-behavior when it materially affects the capability.>
+### Scope
 
-- <Current observable behavior>
-- <Current observable behavior>
+**In scope:** <short list>
 
-### Scope and Boundaries
-
-#### In Scope
-
-- <Current behavior owned by this feature>
-
-#### Out of Scope
-
-- <Behavior owned elsewhere, intentionally excluded, or not part of the current delivery>
+**Out of scope:** <short list, with where it lives instead>
 
 ### Capability Map
 
-<Explain in one sentence how the sub-features combine to deliver the parent capability. If there
-are no sub-feature documents, say so and summarize the capability slices directly.>
-
-| Sub-feature or capability slice | Document | Purpose | Current state |
+| Capability | Document | What it does | Status |
 | --- | --- | --- | --- |
-| <Sub-feature> | [<Document title>](<sub-feature>.md) | <Business purpose, not an implementation description> | <Current/FUTURE status> |
+| <name> | [<title>](<sub-feature>.md) | <business purpose> | `LOCAL_ONLY` |
 
-### End-to-End Journey
+### The normal journey
 
-<Describe the normal business journey from the actor's trigger to the resulting outcome. Keep the
-steps technology-neutral; put controllers, services, and tables in Technical Data Flow.>
+1. <The person starts.>
+2. <The system checks what it must.>
+3. <The person or system does the main work.>
+4. <The result is saved.>
+5. <The person sees the outcome.>
 
-1. <Actor starts the journey.>
-2. <The capability validates or resolves the relevant business context.>
-3. <The actor completes the main interaction or the system performs the core work.>
-4. <The feature records or returns the business result.>
-5. <The actor sees the outcome or proceeds to the next capability.>
+### Current status
 
-### Current Status and Direction
+**Works today**
 
-#### Current Implementation
+- <verified behavior>
 
-- <What is implemented and verifiable now, with links to evidence where useful>
+**Known gaps**
 
-#### Known Gaps or Limitations
+- <limitation or missing piece, or "None known">
 
-- <Known limitation, unresolved decision, incomplete integration, or "None currently documented">
+**Later**
 
-#### FUTURE or Deferred
-
-- `FUTURE`: <Planned or possible capability that is explicitly not current behavior, or "None currently documented">
+- `FUTURE`: <planned, not built>
 
 ## Engineering Reference
 
-### Components Involved
+### Components
 
-| Component | Current role |
+<List only the components this feature uses.>
+
+| Component | Role |
 | --- | --- |
-| Frontend (Next.js) | <Concrete role or Not applicable — reason> |
-| Web Service (Spring Boot) | <Concrete role or Not applicable — reason> |
-| AI Engine (FastAPI/Python) | <Concrete role or Not applicable — reason> |
-| Data Processor (FastAPI/Python) | <Concrete role or Not applicable — reason> |
-| Cleanup Service (Spring Boot) | <Concrete role or Not applicable — reason> |
-| Database (PostgreSQL/pgvector) | <Concrete role or Not applicable — reason> |
+| <Frontend / client> | <role> |
+| <Backend / API service> | <role> |
+| <Worker / background service> | <role> |
+| <Database> | <role> |
+| External services | <auth, storage, email, payment or AI provider> |
 
-### Technical Data Flow
-
-<Show the current technical ownership and data movement. Remove unused steps and link to a
-dedicated data-flow document when sequencing, retries, callbacks, or async ownership needs detail.>
+### How data moves
 
 ```text
-User or system trigger
-  ↓
-Frontend route / operational entry point
-  ↓
-Frontend API client
-  ↓
-Spring Boot controller and service
-  ↓
-PostgreSQL / AI Engine / Data Processor / Cleanup Service
-  ↓
-Response, persisted outcome, or downstream action
+<person or job>
+  -> <page or route>
+  -> <API>
+  -> <service>
+  -> <database or external service>
+  -> <result>
 ```
 
-### Shared Business Rules
+### Shared business rules
 
-- <Authoritative rule, invariant, ownership constraint, authorization rule, or calculation policy>
-- <Rule shared by multiple sub-features>
+- <rule that more than one sub-feature depends on>
 
-### Failure and Edge-Case Behavior
+### When things go wrong
 
-| Scenario | Expected behavior | Owner |
-| --- | --- | --- |
-| <Validation, authorization, dependency, empty-state, retry, or partial-failure scenario> | <User-visible and operational outcome> | <Owning component or feature> |
+| Situation | What happens |
+| --- | --- |
+| <not signed in, not allowed, dependency down, empty state, retry> | <what the person sees and what stays safe> |
 
 ### Code Touch Map
 
-<Keep the parent map concise: list the primary entry points and owners needed to route a human or
-agent. Link to authoritative sub-feature Code Touch Maps for detailed file inventories. All paths
-must be repository-relative.>
+<Entry points only. Detail belongs in the sub-feature maps. See code-touch-map-template.md.>
 
-| Area | Primary path or authoritative map | Purpose |
-| --- | --- | --- |
-| Frontend | `front-end/src/...` or [Sub-feature map](<sub-feature>.md#code-touch-map) | <Primary UI/client entry point or Not applicable — reason> |
-| Web Service | `web-service/<module>/src/...` or [Sub-feature map](<sub-feature>.md#code-touch-map) | <Primary API/business owner or Not applicable — reason> |
-| AI Engine | `ai-engine/src/...` or [Sub-feature map](<sub-feature>.md#code-touch-map) | <Primary AI owner or Not applicable — reason> |
-| Data Processor | `data-processor/src/...` or [Sub-feature map](<sub-feature>.md#code-touch-map) | <Primary processing owner or Not applicable — reason> |
-| Cleanup Service | `cleanup-service/src/...` or [Sub-feature map](<sub-feature>.md#code-touch-map) | <Primary retention/job owner or Not applicable — reason> |
-| Database | `common/db/ddl/...` or [Sub-feature map](<sub-feature>.md#code-touch-map) | <Primary persistence objects or Not applicable — reason> |
-| Tests | `<component>/.../test/...` or [Sub-feature map](<sub-feature>.md#code-touch-map) | <Primary behavioral evidence or known coverage gap> |
-
-### Related APIs
-
-<Summarize feature-owned or feature-consumed contracts. Link to canonical API documentation for
-request/response schemas, validation, and versioning details.>
-
-| Method | Endpoint | Owner | Purpose |
+| Area | Path | Key symbol | Watch out for |
 | --- | --- | --- | --- |
-| `GET`/`POST`/... | `/api/v1/...` | Web Service / AI Engine / Data Processor | <Business purpose> |
+| <Frontend / client> | `<frontend-dir>/src/...` | `<symbol>` | <invariant> |
+| <Backend / service> | `<backend-dir>/src/...` | `<symbol>` | <invariant> |
 
-### Related Database Objects
+### Related documents
 
-<List business-significant persistence objects and canonical SQL ownership. Do not duplicate full
-schemas. If persistence is not used, state why.>
+- [Feature index](../README.md)
+- <ADR, runbook, query catalog, architecture section: only the useful ones>
 
-| Table/View/SQL/Index | Purpose |
-| --- | --- |
-| `<table_or_sql>` | <Business data or integrity responsibility> |
+### Notes for agents
 
-### Tests and Acceptance Evidence
-
-| Scenario or acceptance signal | Expected result | Evidence |
-| --- | --- | --- |
-| <Core happy path, authorization boundary, failure behavior, or business invariant> | <Observable result> | `<test-path>`, manual validation, or documented coverage gap |
-
-### Related Docs
-
-- [Master Feature Index](../README.md)
-- [Sub-feature](<sub-feature>.md)
-- [API documentation](../../api/README.md)
-- [Database documentation](../../database/README.md)
-- <Link relevant data-flow, ADR, SRS, drift-tracker, runbook, or implementation-plan documents only when they add context>
-
-### AI Agent Notes
-
-- Read the Overview, Snapshot, Current Status and Direction, and relevant sub-feature document before opening code.
-- Start repository exploration from this README's Code Touch Map and linked sub-feature maps.
-- Preserve the separation between current behavior, known gaps, and `FUTURE` behavior.
-- Update only sections affected by an ordinary incremental change; do not mechanically rewrite the entire document.
-- Update this README and the Master Feature Index when capability scope, status, shared rules, component ownership, or child documents change.
-- Update controller consolidation and canonical API, database, data-flow, requirement, drift, or ADR documents when their documented triggers apply.
-
+- <Only what is specific to this feature: a trap, a protected path, an order of reading. Delete if empty.>

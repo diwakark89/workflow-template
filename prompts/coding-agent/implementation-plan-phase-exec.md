@@ -1,129 +1,93 @@
 # Execute exactly one approved implementation phase
 
-This is an immutable worker template. The coordinator binds the inputs below in a complete handoff; do not
-edit this file, settings, plan or tracker to select a phase. Perform the assigned work directly without agents.
+Read the supplied invocation assignment and execute the selected phase directly. Do not spawn agents or edit
+this template, the assignment/manifest, routing settings, source plan or tracker.
 
-## Inputs and response contract
+## Assignment and boundaries
 
-```text
-REPO_ROOT: <absolute project/workspace root>
-WORKFLOW_DIR: <absolute coding-agent directory containing this prompt and workflow-config.json>
-SCRIPT_DIR: <absolute script directory; default WORKFLOW_DIR/../script>
-WORKFLOW_CONFIG_PATH: <absolute settings path; default sibling workflow-config.json>
-IMPLEMENTATION_PLAN_PATH: <absolute approved plan path>
-TRACKER_JSON_PATH: <absolute paired tracker path>
-PHASE_SELECTOR: <verbatim selected phase heading>
-RESUME_CHECKPOINT: <empty, or absolute approved checkpoint path>
-FROZEN_PHASE: <selected entry and selection returned by workflow_config.freeze_phase>
-VERIFICATION_OWNER: <worker or coordinator, resolved from runtime settings>
-PREREQUISITE_EVIDENCE: <coordinator results when coordinator owns commands>
+For a prepared native assignment, read `frozen.entry` for phase identity, `frozen.selection` for the pin, and
+`phase_markdown` for the scope and tasks. Use the exact checks, references and `evidence_path` from
+`frozen.contract`. `invocation_notes` carries approved facts absent from the plan. Consult the referenced
+shared sections of `plan_md_path` or source docs as needed, especially if an older phase leaves shared decisions
+in the plan. A manual assignment supplies the same context through paths and selected plan sections.
+
+Follow applicable repository instructions (for example root and nested `AGENTS.md`), relevant skills, and the
+project's authoritative architecture and documentation entry points. Read deeper owner instructions before work.
+Resolve routine details from live code.
+
+Before edits, verify the frozen selection, contract, pending tracker entry, earlier phase statuses and authorized
+scope against the current inputs. Preserve unrelated work and stop when ownership, permission or a material
+decision remains unresolved. `phase-status-v1` requires worker-owned verification. Read scoped source and docs
+without opening private environment files. Report runtime identity only when the runtime exposes it.
+
+## Implement and verify autonomously
+
+Run every required prerequisite gate before implementing its consumer. When a gate fails, inspect the result
+to find whether the issue is the tool binding, fixture, test or provider contract. Correct authorized local
+setup and rerun the same gate. If the provider needs repair, use only the named repair budget and rerun its
+focused readiness check before continuing. Use the authoritative provider contract; a needed provider change
+outside the repair budget is a blocker.
+
+Implement acceptance-critical behavior and owned tests first, broader checks next, required docs last. Follow
+repository TDD/conventions, keep changes minimal, and complete the entire assigned phase. No unrelated cleanup,
+upgrades, migrations or formatting. Update affected documentation only where required by the phase/instructions.
+
+Native Codex and Claude workers may choose the inspection, implementation, diagnostic and verification commands needed
+within the approved phase's files, pinned tools and authorized local fixtures/services. This standing policy
+does not need repeated approval. Run required commands in their specified cwd/environment, using the project's
+documented pinned runtime and package-manager toolchain. If setup fails, use authorized pinned tool bindings and
+invocation-owned ports, temporary paths and fixtures to restore the intended environment. For a transient
+failure, rerun with that cause addressed. For a phase-owned implementation or test defect, fix it in scope,
+run the focused check, then rerun required gates affected by the fix on the final inputs. For verbose checks,
+keep permitted logs in owned scratch. Read status, counts and relevant failure lines first. Keep actual commands,
+cwd, exits, fixture/binding changes and limitations in the local report. Do not capture sensitive output.
+
+External workers may execute only reviewed commands from the supplied hash-pinned manifest, using its exact
+helper invocations and file grants. An unavailable required command is a blocker; do not self-grant access.
+The coordinator owns temporary grants and host launch context. Worker-owned external execution uses auto mode;
+stronger deny/ask rules remain. Native supported command-specific approvals may be used within existing scope.
+No path permits bypassing a denial, global/personal permission edits, new dependencies, unapproved services,
+live credentials/providers, commits, pushes or deployment.
+
+Use an approved diagnostic baseline only if the observed failure matches the plan's documented pre-change
+evidence and all required phase gates still pass. Record the actual failure. A new regression or nonpassing
+required check must be resolved within scope before completion.
+
+Own cleanup of your invocation's processes, servers, temporary artifacts and fixtures where assigned. Work
+from known owned resources and isolate them from other sessions. Continue within the same attempt while an
+authorized remedy remains. Stop if a required check or cleanup cannot be completed, an unavailable tool or
+fixture prevents required proof, or progress needs a permission, protected edit or material decision outside
+the assignment. Required checks must run and satisfy the approved evidence level.
+
+## Evidence and final reply
+
+Write detailed changes, exact check results, final-file hashes, limitations and cleanup state to the assigned
+local report. Preserve previous evidence and keep ongoing checkpoints in the same attempt. If unable to finish,
+save the authorized report with the failed gate or condition, recovery tried, completed and remaining work, and
+the smallest input/action needed. Restore access to the assigned report through authorized means if possible.
+If the report cannot be written, name the evidence path and needed action in the blocker.
+
+For `phase-status-v1`, return exactly one JSON object, no Markdown/prose, at most **1,024 UTF-8 bytes**, with
+exactly these fields:
+
+- `phase_index`: the assigned positive integer.
+- `status`: `completed` or `blocked`.
+- `blocker`: `null` for `completed`; otherwise a nonempty message of at most 400 characters naming the needed input/action.
+
+```json
+{"phase_index":10,"status":"completed","blocker":null}
 ```
 
-The handoff also supplies the exact goal/tasks, owned production/test/doc paths, commands/cwd and acceptance
-criteria, relevant approved decisions, instruction paths, checkpoint boundary/check path, unrelated changes,
-and non-goals. No-history workers cannot infer missing conversation context. Missing material input blocks.
+Check the phase index, fields and UTF-8 size. Report completion after implementation, docs, checks, evidence
+and cleanup succeed. Report a terminal incomplete checkpoint as blocked. The coordinator records the status
+and waits for explicit user remediation/resume after a blocker.
 
-Your final response is EXACTLY one of:
+## Explicit compatibility
 
-- `COMPLETED`
-- `BLOCKED: <single concise reason>`
-- `BLOCKED: checkpoint written at <path>; <single concise remaining action>`
-
-Do not send a verbose report or wait for user input inside the worker. The coordinator handles decisions and
-user communication. A checkpoint is BLOCKED/resumable, never completed. Do not spawn nested agents, mutate
-the tracker/settings/templates, change routing or global/personal agent configuration, grant permissions,
-commit, push, deploy, or access live credentials/services beyond the explicitly authorized phase.
-
-COMPLETED means all work assigned to this worker is finished. With worker-owned verification it includes the
-required commands; with coordinator-owned verification it means implementation/test-code/docs and file
-readback are complete, NOT that commands ran or the phase passed. Only the coordinator accepts a whole phase.
-
-## Preflight gates
-
-1. Confirm REPO_ROOT and all paths, selected phase heading and selected first-pending tracker entry. Never
-   choose another phase, skip an earlier blocker or implement the no-pending sentinel. Selectors are exact.
-2. Read current applicable repository instructions and only the plan summary, selected traceability/boundary
-   rows, relevant contract/interface rows and selected phase body. Read provider phase details only for an
-   explicitly allowed repair. Legacy missing template sections do not grant broader scope.
-3. Re-ground actual owner paths, parent conventions for new files, symbols/contracts, component boundaries,
-   design/accessibility, schema/migration/test policy and required docs. No project layout/framework is assumed.
-4. Verify the supplied entry and frozen selection still match the tracker/settings. Entirely absent execution
-   retains guaranteed native inheritance; older complete three-field native objects are legacy/unclassified.
-   New objects require all five strings and high effort. Partial/null/malformed objects never mean inheritance.
-   Compare applicable Markdown values; new complexity equals the maximum labelled core task. Preserve the
-   original assignment rather than reinterpret it through changed defaults. Runtime capability validation is
-   the coordinator's responsibility; requested settings are not observed runtime identity.
-5. If actual runtime identity is exposed and conflicts with the assignment, block before edits. If unavailable,
-   do not self-attest model or effort. Checkpoint continuation preserves runtime/model/effort/complexity,
-   verification owner, selected entry and applicable settings. The checkpoint must name this exact plan/phase.
-6. Check the unrelated-edit baseline. Do not overwrite edits you cannot distinguish or preserve. Scope is the
-   selected production/test/docs list plus an explicit named prerequisite repair and checkpoint path only.
-7. Confirm each prerequisite's direct consumer. Do not manufacture transitive dependencies. For worker-owned
-   checks run its readiness command before consumer implementation; for coordinator-owned checks inspect the
-   supplied concrete results and do not run commands yourself. File presence/completed status is not proof.
-
-If ownership, public contracts, safety, data migration, acceptance or product decisions are materially stale,
-return BLOCKED with the conflict and needed correction. A same-owner file move or shell-syntax adaptation that
-preserves meaning may be reported and used by the command owner; do not weaken the check.
-
-## Verification ownership
-
-### Coordinator-owned commands (external runtime default)
-
-Use built-in file reading/search/editing tools only. Do not execute terminal/shell/script tools, tests, builds,
-network/browser actions or subagents. Respect existing authentication and file permissions without changing
-them. Read back your edits and update assigned tests/docs as code, but never claim their commands passed.
-
-The coordinator supplies prerequisite results and runs all acceptance/boundary checks. A failed prerequisite
-with an explicit repair budget permits ONLY its named repair first, followed by a checkpoint response. Do not
-continue into consumer work before the coordinator verifies that boundary. This consumes the same one
-checkpoint continuation allowed for context limits; it creates no extra retry/repair allowance. If the repair
-has no allowed scope, needs another continuation, or changes a protected/unresolved decision, return BLOCKED.
-
-### Worker-owned commands (native runtime default)
-
-Run the plan's prerequisite and acceptance commands in their specified working directories using the project's
-actual toolchain, fixtures and environments. Do not install new dependencies or start external services merely
-to turn an environment failure into a pass without the plan's authorization.
-
-A failed prerequisite may be repaired only within its explicit named owner-phase files/contract/test/doc
-budget. Reuse the provider's approved spec; never move provider logic into a UI/controller, cross into a third
-phase or change protected invariants/product decisions. Rerun readiness before continuing. Missing or exceeded
-repair scope is BLOCKED, not permission to reconstruct architecture or silently widen the phase.
-
-## Implementation and checkpointing
-
-Implement acceptance-critical behavior and its owned tests first, broader tests next, required docs last.
-Reuse current repository patterns and preserve behavior outside the phase. Do not perform unrelated cleanup,
-renames, upgrades, migrations or formatting. Server-side authorization/integrity/calculations stay server-owned.
-Recheck numbering collisions just before creating a numbered migration/script.
-
-Documentation follows this project's instruction and canonical-location rules. Update required affected docs
-in this phase. Do not invent a docs/E2E tree, require foreign domain invariants, or force an edit to a document
-already accurate for the implemented behavior. Record no-documentation/no-visual-impact evidence when valid.
-
-When unable to finish, reach the nearest planned checkpoint boundary and write only the authorized checkpoint.
-Default checkpoint directory is a checkpoints sibling beneath the plan's parent unless supplied otherwise.
-Record plan/tracker paths, exact heading, frozen selection/verification owner/settings fingerprint, completed
-increments, touched files and prerequisite repairs, exact check results or explicitly pending coordinator
-checks, remaining tasks and one next action. Never invent passing boundary evidence. A coordinator-owned
-boundary is provisional until independently checked. If no valid boundary can be reached, return a direct
-blocker; do not falsely label a broken/unchecked state verified.
-
-Only one fresh checkpoint continuation is allowed. Its complete handoff must include the same frozen selection
-and checkpoint plus verified boundary evidence. Another checkpoint or selection/settings drift stops execution.
-
-## Worker completion criteria
-
-- All assigned code/test/doc tasks and contracts are implemented within exact scope; unrelated edits preserved.
-- Applicable design, compatibility, validation, authorization and integrity rules remain satisfied.
-- For worker-owned checks: acceptance-critical focused and required broader commands pass, including relevant
-  database/browser proof when required, plus whitespace review. Classify unrelated baseline and environment
-  failures honestly; skipped/not-run/permission-denied is never a pass. Broader proven-baseline failures are
-  nonblocking only if the approved plan makes them advisory.
-- For coordinator-owned checks: file readback is complete and changes are ready for coordinator checks; no
-  unsupported test claim. A known unresolved implementation/prerequisite issue still returns BLOCKED.
-- No tracker, routing/settings, template, credential, global configuration, commit or deployment changes.
-
-Return the exact status-only response. The coordinator inspects actual changes, acceptance evidence and
-required checks before changing only the selected tracker's status. Never complete the tracker yourself.
+Only when the assignment explicitly selects `compact-json-v1` or `legacy`, use the compatibility contract in
+`PROMPTS_ROOT/README.md` and `SCRIPT_DIR/worker_result.py`. `compact-json-v1` retains its seven fields, including
+`evidence_path` and `checks`, its 4096-byte limit, and `completed`/`verification_required`/`blocked`/`checkpoint` statuses.
+Legacy uses exact `COMPLETED` or `BLOCKED: reason` replies. Coordinator-owned compatibility workers are file-only;
+they do not execute commands and leave their checks unrun. Legacy completion means implementation finished.
+Compatibility acceptance/checkpoint rules do not apply to optimized `phase-status-v1`. Never choose a different
+protocol after a failure or mutate the source plan to match the requested reply override.

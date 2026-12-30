@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "runtimes": {
+    "codex": {
+      "models": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"],
+      "verification_owner": "worker"
+    }
+  },
+  "routing": {
+    "frontend": {
+      "low": {"runtime": "codex", "model": "gpt-6-luna"},
+      "medium": {"runtime": "codex", "model": "gpt-6.1-terra"},
+      "high": {"runtime": "codex", "model": "gpt-6.2-sol"}
+    },
+    "non_frontend": {
+      "critical_or_complex": {"runtime": "codex", "model": "gpt-6.3-astra"},
+      "mechanical": {"runtime": "codex", "model": "gpt-6-luna"},
+      "bounded": {"runtime": "codex", "model": "gpt-6.1-terra"},
+      "fallback": {"runtime": "codex", "model": "gpt-6.3-astra"}
+    }
+  }
+}

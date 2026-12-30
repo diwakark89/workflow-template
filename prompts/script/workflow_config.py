@@ -15,8 +15,12 @@ import re
 import sys
 from typing import Any
 
-DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "coding-agent" / "workflow-config.json"
-RUNTIMES = frozenset(("codex", "antigravity"))
+from worker_result import (PROTOCOL, PHASE_STATUS_PROTOCOL, WorkerResultError, evidence_path,
+                           validate_context, validate_phase_status)
+
+DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "coding-agent" / "chatgpt-workflow-config.json"
+RUNTIMES = frozenset(("codex", "antigravity", "claude"))
+NATIVE_RUNTIMES = frozenset(("codex", "claude"))
 STATUSES = frozenset(("pending", "completed", "blocked"))
 LEVELS = {"low": 0, "medium": 1, "high": 2}
 ROUTING_FIELDS = ("runtime", "model", "reasoning_effort", "complexity", "reason")
@@ -41,13 +45,20 @@ def _unique(pairs):
     return result
 
 
-def read_json(path: str | Path) -> Any:
+def parse_json(text: str) -> Any:
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8-sig"), object_pairs_hook=_unique,
+        return json.loads(text, object_pairs_hook=_unique,
                           parse_constant=lambda _: (_ for _ in ()).throw(WorkflowError("invalid_json")))
     except WorkflowError:
         raise
-    except (OSError, UnicodeError, ValueError, TypeError) as exc:
+    except (ValueError, TypeError) as exc:
+        raise WorkflowError("invalid_json_file") from exc
+
+
+def read_json(path: str | Path) -> Any:
+    try:
+        return parse_json(Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError) as exc:
         raise WorkflowError("invalid_json_file") from exc
 
 
@@ -64,8 +75,10 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     if type(config["schema_version"]) is not int or config["schema_version"] != 1:
         raise WorkflowError("unsupported_config_version")
     runtimes = config["runtimes"]
-    if not isinstance(runtimes, dict) or set(runtimes) != RUNTIMES:
+    if not isinstance(runtimes, dict) or not runtimes or not set(runtimes) <= RUNTIMES:
         raise WorkflowError("invalid_runtimes")
+    if len(runtimes) != 1:
+        raise WorkflowError("multiple_runtimes_not_allowed")
     for runtime in runtimes.values():
         if not isinstance(runtime, dict) or set(runtime) != {"models", "verification_owner"}:
             raise WorkflowError("invalid_runtime_config")
@@ -92,7 +105,7 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
 
 def validate_runtime_model(config: dict[str, Any], runtime: Any, model: Any,
                            effort: Any = "high", *, legacy: bool = False) -> None:
-    if not isinstance(runtime, str) or runtime not in RUNTIMES:
+    if not isinstance(runtime, str) or runtime not in RUNTIMES or runtime not in config["runtimes"]:
         raise WorkflowError("unsupported_runtime")
     if not isinstance(model, str) or model not in config["runtimes"][runtime]["models"]:
         raise WorkflowError("unsupported_model")
@@ -113,7 +126,7 @@ def select_routing(config: dict[str, Any], ownership: str, complexity: str,
 
 
 def settings_fingerprint(config: dict[str, Any], runtime: str) -> str:
-    if runtime not in RUNTIMES:
+    if runtime not in RUNTIMES or runtime not in config["runtimes"]:
         raise WorkflowError("unsupported_runtime")
     relevant = {"runtime": runtime, "models": sorted(config["runtimes"][runtime]["models"]),
                 "verification_owner": config["runtimes"][runtime]["verification_owner"]}
@@ -183,15 +196,51 @@ def _without_fences(text: str) -> str:
     return "".join(output)
 
 
-def _section(block: str, title: str, *, required: bool = True) -> str:
-    headings = list(re.finditer(r"^\*\*([^*\n]+)\*\*\s*$", block, re.M))
-    matches = [n for n, match in enumerate(headings) if match[1] == title]
+def _section_span(block: str, title: str, *, required: bool = True) -> tuple[int, int] | None:
+    headings = [(index, match[1]) for index, line in enumerate(_without_fences(block).splitlines())
+                if (match := re.fullmatch(r"\*\*([^*]+)\*\*[ \t]*", line))]
+    matches = [n for n, (_, name) in enumerate(headings) if name == title]
     if len(matches) != 1:
         if required or matches:
             raise WorkflowError("missing_or_duplicate_section")
-        return ""
+        return None
     n = matches[0]
-    return block[headings[n].end():headings[n + 1].start() if n + 1 < len(headings) else len(block)]
+    end = headings[n + 1][0] if n + 1 < len(headings) else len(block.splitlines())
+    return headings[n][0], end
+
+
+def _section(block: str, title: str, *, required: bool = True) -> str:
+    span = _section_span(block, title, required=required)
+    if span is None:
+        return ""
+    start, end = span
+    return "\n".join(block.splitlines()[start + 1:end])
+
+
+def phase_block(plan_text: str, heading: str) -> str:
+    """Select the verbatim phase and its subsections, ignoring headings in examples."""
+    active = _without_fences(plan_text).splitlines()
+    lines = plan_text.splitlines()
+    matching = [index for index, line in enumerate(active) if line == heading and HEADING.fullmatch(line)]
+    if len(matching) != 1:
+        raise WorkflowError("phase_heading_mismatch")
+    start = matching[0]
+    for end in range(start + 1, len(active)):
+        if HEADING.fullmatch(active[end]) or re.match(r"^#{1,2}[ \t]", active[end]):
+            break
+    else:
+        end = len(lines)
+    return "\n".join(lines[start:end]).rstrip()
+
+
+def phase_worker_prose(block: str) -> str:
+    """Keep the selected instructions and leave the binding data in the frozen contract."""
+    sections = ("Execution model", "Verification ownership", "Worker contract")
+    spans = [_section_span(block, name, required=False) for name in sections]
+    lines = block.splitlines()
+    for start, end in sorted((span for span in spans if span is not None), reverse=True):
+        del lines[start:end]
+    return "\n".join(lines[1:]).strip()
 
 
 def _markdown_execution(block: str) -> dict[str, str]:
@@ -223,6 +272,108 @@ def _phase_complexity(block: str) -> str:
     return max(levels, key=LEVELS.__getitem__)
 
 
+def validate_phase_contract(contract: Any, phase_index: int) -> dict[str, Any]:
+    """Structural handoff contract, not command authorization or acceptance proof."""
+    fields = {"protocol", "evidence_path", "checks", "references", "additional_verification"}
+    try:
+        if (not isinstance(contract, dict) or set(contract) != fields
+                or contract["protocol"] not in (PROTOCOL, PHASE_STATUS_PROTOCOL)):
+            raise WorkflowError("invalid_worker_contract")
+        checks = contract["checks"]
+        if not isinstance(checks, list) or not checks:
+            raise WorkflowError("invalid_verification_checks")
+        ids = []
+        for check in checks:
+            if not isinstance(check, dict) or set(check) != {"id", "stage", "argv", "cwd", "env", "expected_evidence"}:
+                raise WorkflowError("invalid_verification_check")
+            ids.append(check["id"])
+            if check["stage"] not in ("prerequisite", "acceptance"):
+                raise WorkflowError("invalid_verification_stage")
+            if (not isinstance(check["argv"], list) or not check["argv"]
+                    or any(not isinstance(arg, str) or not arg for arg in check["argv"])):
+                raise WorkflowError("invalid_verification_argv")
+            if check["cwd"] != ".":
+                evidence_path(check["cwd"])
+            if (not isinstance(check["env"], dict)
+                    or any(not isinstance(k, str) or not k or not isinstance(v, str) for k, v in check["env"].items())
+                    or not _text(check["expected_evidence"])):
+                raise WorkflowError("invalid_verification_evidence")
+        validate_context(phase_index, contract["evidence_path"], ids)
+        if (not isinstance(contract["references"], list) or not contract["references"]
+                or any(not _text(ref) for ref in contract["references"])
+                or not _text(contract["additional_verification"])):
+            raise WorkflowError("invalid_worker_references")
+        try:
+            json.dumps(contract, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        except (UnicodeError, ValueError, TypeError) as exc:
+            raise WorkflowError("invalid_worker_contract") from exc
+    except WorkerResultError as exc:
+        raise WorkflowError("invalid_worker_contract") from exc
+    return deepcopy(contract)
+
+
+def resolve_phase_contract(plan_text: str, entry: dict[str, Any]) -> dict[str, Any] | None:
+    """New plans opt in explicitly; completed history and unmarked plans stay legacy."""
+    active = _without_fences(plan_text)
+    if entry["status"] == "completed":
+        return None
+    markers = re.findall(r"^Worker result protocol: (\S+)\s*$", active, re.M)
+    if not markers:
+        return None
+    if len(markers) != 1 or markers[0] not in (PROTOCOL, PHASE_STATUS_PROTOCOL):
+        raise WorkflowError("invalid_worker_protocol")
+    block = phase_block(plan_text, entry["phase"])
+    if not _text(_section(block, "Worker handoff").strip()):
+        raise WorkflowError("missing_worker_handoff")
+    section = _section(block, "Worker contract").strip()
+    match = re.fullmatch(r"```json\s*\n(.*?)\n```", section, re.S)
+    if not match:
+        raise WorkflowError("invalid_worker_contract")
+    try:
+        contract = json.loads(match[1], object_pairs_hook=_unique,
+                              parse_constant=lambda _: (_ for _ in ()).throw(WorkflowError("invalid_worker_contract")))
+    except (ValueError, TypeError) as exc:
+        raise WorkflowError("invalid_worker_contract") from exc
+    validated = validate_phase_contract(contract, entry["index"])
+    if validated["protocol"] != markers[0]:
+        raise WorkflowError("worker_protocol_mismatch")
+    return validated
+
+
+def materialize_phase_contract(contract: dict[str, Any], phase_index: int, *,
+                               command_bindings: dict[str, list[str]],
+                               environment_overrides: dict[str, str]) -> dict[str, Any]:
+    """Pure binding of already verified host tools/environment; does not inspect secrets or run tools.
+
+    Supply e.g. tool -> [absolute runtime binary, absolute CLI entrypoint], and a concrete PATH override.
+    Binding availability/version and authorization remain coordinator responsibilities.
+    """
+    result = validate_phase_contract(contract, phase_index)
+    if (not isinstance(command_bindings, dict) or not isinstance(environment_overrides, dict)
+            or any(not isinstance(k, str) or not isinstance(v, str) for k, v in environment_overrides.items())):
+        raise WorkflowError("invalid_tool_bindings")
+    unresolved = re.compile(r"<[^>]+>|\$\{[^}]+\}|\{inherited[^}]*\}", re.I)
+    def unresolved_argument(arg: str) -> bool:
+        # Reject template-valued arguments/flag values/path components, not concrete inline program data.
+        value = arg.split("=", 1)[1] if arg.startswith("--") and "=" in arg else arg
+        if unresolved.fullmatch(value):
+            return True
+        return bool(unresolved.search(value) and ("/" in value or "\\" in value)
+                    and not any(c in value for c in ("'", '"', "(", ")", "\n", ";")))
+    for check in result["checks"]:
+        binding = command_bindings.get(check["argv"][0])
+        if (not isinstance(binding, list) or not binding
+                or any(not isinstance(arg, str) or not arg or unresolved.search(arg) for arg in binding)):
+            raise WorkflowError("unresolved_tool_binding")
+        check["argv"] = binding[:] + check["argv"][1:]
+        if any(unresolved_argument(arg) for arg in check["argv"]):
+            raise WorkflowError("unresolved_verification_argv")
+        check["env"] = {**environment_overrides, **check["env"]}
+        if any(unresolved.search(value) for value in check["env"].values()):
+            raise WorkflowError("unresolved_verification_environment")
+    return validate_phase_contract(result, phase_index)
+
+
 def validate_artifacts(plan_text: str, tracker: Any, config: dict[str, Any]) -> list[dict[str, Any]]:
     selections = validate_tracker(tracker, config)
     active = _without_fences(plan_text)
@@ -230,6 +381,10 @@ def validate_artifacts(plan_text: str, tracker: Any, config: dict[str, Any]) -> 
     if len(headings) != len(tracker):
         raise WorkflowError("phase_count_mismatch")
     for n, (entry, resolved, heading) in enumerate(zip(tracker, selections, headings)):
+        contract = resolve_phase_contract(plan_text, entry)
+        if (contract is not None and contract["protocol"] == PHASE_STATUS_PROTOCOL
+                and resolved["verification_owner"] != "worker"):
+            raise WorkflowError("worker_verification_required")
         if heading[0] != entry["phase"]:
             raise WorkflowError("phase_heading_mismatch")
         block = active[heading.end():headings[n + 1].start() if n + 1 < len(headings) else len(active)]
@@ -247,21 +402,39 @@ def validate_artifacts(plan_text: str, tracker: Any, config: dict[str, Any]) -> 
     return selections
 
 
-def freeze_phase(entry: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
-    return {"entry": deepcopy(entry), "selection": resolve_execution(entry, config)}
+def freeze_phase(entry: dict[str, Any], config: dict[str, Any], *, contract: dict[str, Any] | None = None,
+                 result_protocol: str | None = None) -> dict[str, Any]:
+    frozen = {"entry": deepcopy(entry), "selection": resolve_execution(entry, config)}
+    if contract is not None:
+        frozen["contract"] = validate_phase_contract(contract, entry["index"])
+        frozen["contract_fingerprint"] = hashlib.sha256(json.dumps(frozen["contract"], sort_keys=True,
+                ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()
+    if result_protocol is None and contract is not None and contract["protocol"] == PHASE_STATUS_PROTOCOL:
+        result_protocol = PHASE_STATUS_PROTOCOL
+    if result_protocol is not None:
+        if result_protocol not in (PROTOCOL, PHASE_STATUS_PROTOCOL, "legacy"):
+            raise WorkflowError("unsupported_result_protocol")
+        if result_protocol == PHASE_STATUS_PROTOCOL and frozen["selection"]["verification_owner"] != "worker":
+            raise WorkflowError("worker_verification_required")
+        frozen["result_protocol"] = result_protocol
+    return frozen
 
 
 def validate_continuation(frozen: dict[str, Any], entry: dict[str, Any], config: dict[str, Any], *,
-                          continuations_used: int = 0) -> None:
+                          continuations_used: int = 0, contract: dict[str, Any] | None = None,
+                          result_protocol: str | None = None) -> None:
+    if frozen.get("result_protocol") == PHASE_STATUS_PROTOCOL:
+        raise WorkflowError("automatic_continuation_disabled")
     if type(continuations_used) is not int or continuations_used != 0:
         raise WorkflowError("checkpoint_limit_reached")
-    if frozen != freeze_phase(entry, config):
+    if frozen != freeze_phase(entry, config, contract=contract, result_protocol=result_protocol):
         raise WorkflowError("checkpoint_selection_changed")
 
 
 def with_phase_status(tracker: list[dict[str, Any]], index: int, status: str, *,
-                      acceptance_verified: bool = False, expected_entry: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-    """Pure coordinator helper. Caller must re-read, compare and safely save itself."""
+                      acceptance_verified: bool = False, expected_entry: dict[str, Any] | None = None,
+                      worker_result: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Pure guarded update: trust a minimal worker result or retain legacy verified acceptance."""
     if type(index) is not int or index < 1 or index > len(tracker) or status not in ("completed", "blocked"):
         raise WorkflowError("invalid_status_transition")
     entry = tracker[index - 1]
@@ -271,7 +444,15 @@ def with_phase_status(tracker: list[dict[str, Any]], index: int, status: str, *,
         raise WorkflowError("earlier_phase_unfinished")
     if expected_entry is not None and entry != expected_entry:
         raise WorkflowError("concurrent_entry_change")
-    if status == "completed" and acceptance_verified is not True:
+    if worker_result is not None:
+        try:
+            reported = validate_phase_status(json.dumps(worker_result, ensure_ascii=False, allow_nan=False),
+                                             expected_phase_index=index)
+        except (WorkerResultError, ValueError, TypeError, UnicodeError) as exc:
+            raise WorkflowError("invalid_worker_result") from exc
+        if reported["status"] != status:
+            raise WorkflowError("worker_status_mismatch")
+    if status == "completed" and worker_result is None and acceptance_verified is not True:
         raise WorkflowError("acceptance_required")
     result = deepcopy(tracker)
     result[index - 1]["status"] = status

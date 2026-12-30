@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "runtimes": {
+    "antigravity": {
+      "models": ["gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-4-hydrogen"],
+      "verification_owner": "worker"
+    }
+  },
+  "routing": {
+    "frontend": {
+      "low": {"runtime": "antigravity", "model": "gemini-helium"},
+      "medium": {"runtime": "antigravity", "model": "gemini-4-neon"},
+      "high": {"runtime": "antigravity", "model": "gemini-4-neon"}
+    },
+    "non_frontend": {
+      "critical_or_complex": {"runtime": "antigravity", "model": "gemini-4-carbon"},
+      "mechanical": {"runtime": "antigravity", "model": "gemini-helium"},
+      "bounded": {"runtime": "antigravity", "model": "gemini-4-neon"},
+      "fallback": {"runtime": "antigravity", "model": "gemini-4-carbon"}
+    }
+  }
+}

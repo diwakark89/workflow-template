@@ -2,7 +2,7 @@
 """Run one configured Antigravity phase; report metadata rather than raw agent output.
 
 Protocol: https://antigravity.google/docs/cli/headless/
-The coordinator owns scope validation, acceptance checks, and tracker mutation.
+The coordinator owns dispatch and tracker mutation. phase-status-v1 trusts worker completion.
 This process uses existing Antigravity permissions; it creates no new sandbox.
 """
 from __future__ import annotations
@@ -24,6 +24,10 @@ import time
 from typing import Any, Callable, Sequence
 
 from workflow_config import WorkflowError, load_config, validate_runtime_model
+
+DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "coding-agent" / "gemini-workflow-config.json"
+from worker_result import (PROTOCOL, PHASE_STATUS_PROTOCOL, WorkerResultError,
+                           validate_context, validate_worker_result, validate_phase_status)
 CLI_STATUSES = frozenset(("SUCCESS", "ERROR", "CANCELED", "INTERRUPTED", "INVALID", "WAITING", "RUNNING"))
 MAX_HANDOFF_BYTES = 8 * 1024 * 1024
 MAX_EVENT_CHARS = 4 * 1024 * 1024
@@ -40,6 +44,7 @@ _DENIAL = re.compile(
 _AUTH = re.compile(r"authentication (?:required|failed)|failed to authenticate|please sign in|"
                    r"not logged in|invalid credentials|login required|not authenticated", re.I)
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,160}$")
+_TOOL_NAME = re.compile(r"^[a-z][a-z0-9_]{0,79}$")
 
 
 class PhaseError(Exception):
@@ -191,6 +196,7 @@ class EventState:
         self.observed_model: str | None = None
         self.conversation_id: str | None = None
         self.auth_seen = False
+        self.blocked_tool_name: str | None = None
 
     def _conversation(self, value: Any) -> None:
         if value is None:
@@ -236,6 +242,9 @@ class EventState:
             if name in ("invoke_subagent", "spawn_agent", "delegate_to_agent"):
                 raise PhaseError("nested_agent_forbidden")
             info = step.get("tool_info")
+            observed_tool = name or (info.get("name", "") if isinstance(info, dict) else "")
+            safe_tool_name = (observed_tool if isinstance(observed_tool, str)
+                              and _TOOL_NAME.fullmatch(observed_tool) else None)
             if info is not None:
                 if not isinstance(info, dict):
                     raise PhaseError("malformed_step")
@@ -248,11 +257,12 @@ class EventState:
                     if not isinstance(error_type, str) or not isinstance(message, str):
                         raise PhaseError("malformed_step")
                     if any(word in error_type.lower() for word in ("permission", "approval", "denied")) or _DENIAL.search(message):
+                        self.blocked_tool_name = safe_tool_name
                         raise PhaseError("permission_denied")
                     self.auth_seen |= bool(_AUTH.search(message))
-            observed_tool = name or (info.get("name", "") if isinstance(info, dict) else "")
             if self.verification_owner == "coordinator" and observed_tool in (
                     "run_command", "execute_command", "exec_command", "terminal", "bash", "shell"):
+                self.blocked_tool_name = safe_tool_name
                 raise PhaseError("command_execution_forbidden")
         elif kind == "result":
             result = event.get("result")
@@ -293,7 +303,9 @@ def run_phase(repo_root: str | Path, handoff_file: str | Path, model: str | None
               executable: Sequence[str] | None = None,
               popen_factory: Callable[..., Any] | None = None,
               job_factory: Callable[[Any], Any] | None = None,
-              config_path: str | Path | None = None) -> dict[str, Any]:
+              config_path: str | Path | None = None,
+              result_protocol: str = PROTOCOL, phase_index: int | None = None,
+              evidence_path: str | None = None, required_checks: Sequence[str] = ()) -> dict[str, Any]:
     """Run one worker. Test injection changes process plumbing, never model policy."""
     started = time.monotonic()
     process = None
@@ -301,13 +313,14 @@ def run_phase(repo_root: str | Path, handoff_file: str | Path, model: str | None
     state = None
     exit_code = None
     failure = None
+    worker_result = None
     writer_error = False
     threads: list[threading.Thread] = []
     stop = threading.Event()
     events: queue.Queue[tuple[str, str | None]] = queue.Queue(maxsize=128)
     try:
         try:
-            config = load_config(config_path)
+            config = load_config(DEFAULT_CONFIG if config_path is None else config_path)
         except WorkflowError as exc:
             raise PhaseError("invalid_config") from exc
         try:
@@ -327,10 +340,24 @@ def run_phase(repo_root: str | Path, handoff_file: str | Path, model: str | None
             raise PhaseError("invalid_handoff") from exc
         if not content.strip():
             raise PhaseError("invalid_handoff")
+        if result_protocol not in (PROTOCOL, PHASE_STATUS_PROTOCOL, "legacy"):
+            raise PhaseError("unsupported_result_protocol")
+        if result_protocol == PHASE_STATUS_PROTOCOL:
+            if type(phase_index) is not int or phase_index < 1:
+                raise PhaseError("invalid_result_context")
+            if config["runtimes"]["antigravity"]["verification_owner"] != "worker":
+                raise PhaseError("worker_verification_required")
+        if result_protocol == PROTOCOL:
+            try:
+                validate_context(phase_index, evidence_path, required_checks)
+            except WorkerResultError as exc:
+                raise PhaseError("invalid_result_context") from exc
         command = list(executable) if executable is not None else [shutil.which("agy") or ""]
         if not command or not command[0]:
             raise PhaseError("cli_unavailable")
-        command += ["--model", model, "--effort", effort, "--mode", "accept-edits",
+        verification_owner = config["runtimes"]["antigravity"]["verification_owner"]
+        execution_mode = "auto" if verification_owner == "worker" else "accept-edits"
+        command += ["--model", model, "--effort", effort, "--mode", execution_mode,
                     "--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands"]
         kwargs: dict[str, Any] = dict(cwd=str(repo), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="strict",
@@ -342,7 +369,7 @@ def run_phase(repo_root: str | Path, handoff_file: str | Path, model: str | None
         process = (popen_factory or subprocess.Popen)(command, **kwargs)
         if WINDOWS:
             job = (job_factory or _windows_job)(process)
-        state = EventState(model, repo, config["runtimes"]["antigravity"]["verification_owner"])
+        state = EventState(model, repo, verification_owner)
         deadline = started + timeout_seconds
 
         def put(kind: str, value: str | None = None) -> None:
@@ -424,10 +451,22 @@ def run_phase(repo_root: str | Path, handoff_file: str | Path, model: str | None
             raise PhaseError("authentication_failed")
         state.usage()  # Validate metadata before declaring completion.
         response = state.terminal["response"].strip()
-        if response != "COMPLETED":
-            if not response.startswith("BLOCKED: ") or not response[9:].strip() or len(response) > 2048 or "\n" in response or "\r" in response:
-                raise PhaseError("invalid_worker_response")
-            failure = "worker_blocked"
+        if result_protocol == "legacy":
+            if response != "COMPLETED":
+                if not response.startswith("BLOCKED: ") or not response[9:].strip() or len(response) > 2048 or "\n" in response or "\r" in response:
+                    raise PhaseError("invalid_worker_response")
+                failure = "worker_blocked"
+        else:
+            try:
+                if result_protocol == PHASE_STATUS_PROTOCOL:
+                    worker_result = validate_phase_status(state.terminal["response"], expected_phase_index=phase_index)
+                else:
+                    worker_result = validate_worker_result(state.terminal["response"], expected_phase_index=phase_index,
+                        expected_evidence_path=evidence_path, required_check_ids=required_checks)
+            except WorkerResultError as exc:
+                raise PhaseError("invalid_worker_response") from exc
+            if worker_result["status"] == "blocked":
+                failure = "worker_blocked"
     except KeyboardInterrupt:
         failure = "interrupted"
     except PhaseError as exc:
@@ -461,34 +500,55 @@ def run_phase(repo_root: str | Path, handoff_file: str | Path, model: str | None
                     except (OSError, ValueError):
                         pass
     terminal = state.terminal if state else None
+    if failure not in (None, "worker_blocked"):
+        worker_result = None
     response = "COMPLETED" if failure is None else _safe_blocker(terminal["response"].strip()) if failure == "worker_blocked" and terminal else "BLOCKED: Antigravity " + failure.replace("_", " ")
+    status = "COMPLETED" if failure is None else "BLOCKED"
+    if worker_result is not None:
+        status = worker_result["status"].upper()
+        explanation = worker_result.get("blocker") if result_protocol == PHASE_STATUS_PROTOCOL else worker_result["summary"]
+        response = status if status == "COMPLETED" else _safe_blocker(status + ": " + explanation)
     try:
         usage = state.usage() if state else {}
     except PhaseError:
         usage = {}
-    return {
-        "runtime": "antigravity", "status": "COMPLETED" if failure is None else "BLOCKED",
-        "response": response, "diagnostic_code": failure or "completed",
+    value = {
+        "runtime": "antigravity", "status": status,
+        "response": response, "diagnostic_code": failure or (worker_result["status"] if worker_result else "completed"),
+        "blocked_tool_name": state.blocked_tool_name if state else None,
         "requested_model": model, "requested_effort": effort,
         "observed_model": state.observed_model if state else None,
         "conversation_id": state.conversation_id if state else None,
         "elapsed_seconds": round(time.monotonic() - started, 3), "usage": usage,
         "cli_status": terminal.get("status") if terminal else None, "cli_exit_code": exit_code,
     }
+    if result_protocol != "legacy":
+        value["worker_result"] = worker_result
+    return value
+
+
+def result_exit_code(result: dict[str, Any]) -> int:
+    return {"COMPLETED": 0, "VERIFICATION_REQUIRED": 2, "CHECKPOINT": 2}.get(result["status"], 1)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, help="Defaults to ../coding-agent/workflow-config.json relative to this script")
+    parser.add_argument("--config", type=Path, help="Defaults to ../coding-agent/gemini-workflow-config.json relative to this script; explicit relative paths use the process working directory")
     parser.add_argument("--repo-root", required=True)
     parser.add_argument("--handoff-file", required=True)
     parser.add_argument("--model", required=True)
     parser.add_argument("--effort", required=True)
     parser.add_argument("--timeout-seconds", type=float, default=1800)
+    parser.add_argument("--result-protocol", choices=(PROTOCOL, PHASE_STATUS_PROTOCOL, "legacy"), default=PROTOCOL)
+    parser.add_argument("--phase-index", type=int)
+    parser.add_argument("--evidence-path")
+    parser.add_argument("--required-check", action="append", default=[])
     args = parser.parse_args(argv)
-    result = run_phase(args.repo_root, args.handoff_file, args.model, args.effort, args.timeout_seconds, config_path=args.config)
+    result = run_phase(args.repo_root, args.handoff_file, args.model, args.effort, args.timeout_seconds,
+                      config_path=args.config, result_protocol=args.result_protocol, phase_index=args.phase_index,
+                      evidence_path=args.evidence_path, required_checks=args.required_check)
     print(json.dumps(result, ensure_ascii=False, allow_nan=False))
-    return 0 if result["status"] == "COMPLETED" else 1
+    return result_exit_code(result)
 
 
 if __name__ == "__main__":

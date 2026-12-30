@@ -19,11 +19,15 @@ assert SPEC and SPEC.loader
 adapter = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(adapter)
 from workflow_config import load_config
-TEST_MODEL = load_config()["runtimes"]["antigravity"]["models"][0]
+GEMINI_CONFIG = Path(__file__).resolve().parent.parent / "coding-agent" / "gemini-workflow-config.json"
+CHATGPT_CONFIG = Path(__file__).resolve().parent.parent / "coding-agent" / "chatgpt-workflow-config.json"
+CLAUDE_CONFIG = Path(__file__).resolve().parent.parent / "coding-agent" / "claude-workflow-config.json"
+TEST_MODEL = load_config(GEMINI_CONFIG)["runtimes"]["antigravity"]["models"][0]
 
 
 def run_adapter(*args, **kwargs):
     kwargs.setdefault("model", TEST_MODEL)
+    kwargs.setdefault("result_protocol", "legacy")
     return adapter.run_phase(*args, **kwargs)
 
 
@@ -98,12 +102,13 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(value["usage"], {"input_tokens": 12, "output_tokens": 3})
         args, kwargs = self.factory.call_args
         self.assertEqual(args[0], ["fake-agy", "--model", TEST_MODEL, "--effort", "high",
-            "--mode", "accept-edits", "--input-format", "stream-json", "--output-format",
+            "--mode", "auto", "--input-format", "stream-json", "--output-format",
             "stream-json", "--disable-slash-commands"])
         self.assertIs(kwargs["shell"], False)
         self.assertEqual(kwargs["cwd"], str(self.repo.resolve()))
         self.assertNotIn("-p", args[0])
         self.assertNotIn("--skip-permissions", args[0])
+        self.assertNotIn("--dangerously-skip-permissions", args[0])
         self.assertNotIn("--continue", args[0])
         self.assertIsNone(self.cleanup_call)
 
@@ -130,10 +135,35 @@ class ContractTests(unittest.TestCase):
     def test_permission_error_blocks_even_with_success(self):
         denied = step(tool_name="run_command", tool_info={"error": {
             "type": "PERMISSION_DENIED", "message": "approval was denied"}})
-        self.assert_blocked("permission_denied", lines(denied, result()))
+        value = self.assert_blocked("permission_denied", lines(denied, result()))
+        self.assertEqual(value["blocked_tool_name"], "run_command")
+
+    def test_permission_diagnostic_uses_only_a_valid_tool_identifier(self):
+        for name in ("view_file", "read_file"):
+            denied = step(tool_info={"name": name, "parameters": {"secret": "never-print"},
+                                   "error": {"type": "PERMISSION_DENIED", "message": "approval was denied"}})
+            value = self.assert_blocked("permission_denied", lines(denied, result()))
+            self.assertEqual(value["blocked_tool_name"], name)
+            self.assertNotIn("never-print", json.dumps(value))
+
+    def test_permission_diagnostic_does_not_echo_malformed_tool_names(self):
+        for name in (None, [], {}, "read_file /private/path", "secret=never-print", "read_file\nprivate"):
+            with self.subTest(name=name):
+                denied = step(tool_name=name, tool_info={"error": {
+                    "type": "PERMISSION_DENIED", "message": "approval was denied"}})
+                value = self.assert_blocked("permission_denied", lines(denied, result()))
+                self.assertIsNone(value["blocked_tool_name"])
+                self.assertNotIn("never-print", json.dumps(value))
+                self.assertNotIn("/private/path", json.dumps(value))
 
     def test_stderr_soft_denial_blocks_exit_zero(self):
-        self.assert_blocked("permission_denied", stderr="tool call soft-denied by permission policy\n")
+        value = self.assert_blocked("permission_denied", stderr="tool call soft-denied by permission policy\n")
+        self.assertIsNone(value["blocked_tool_name"])
+
+    def test_stderr_denial_is_not_attributed_to_an_earlier_tool(self):
+        value = self.assert_blocked("permission_denied", lines(step(tool_name="view_file"), result()),
+                                    stderr="tool call soft-denied by permission policy\n")
+        self.assertIsNone(value["blocked_tool_name"])
 
     def test_access_denied_and_soft_denied_tool_errors_block(self):
         for error in [{"type": "SOFT_DENIED", "message": "user action unavailable"},
@@ -145,11 +175,35 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(self.invoke(lines(output, result()))["status"], "COMPLETED")
 
     def test_coordinator_owned_checks_reject_observed_command_tools(self):
-        self.assert_blocked("command_execution_forbidden", lines(step(tool_name="run_command"), result()))
-        self.assert_blocked("command_execution_forbidden", lines(step(tool_info={"name": "execute_command"}), result()))
+        config = load_config(GEMINI_CONFIG)
+        config["runtimes"]["antigravity"]["verification_owner"] = "coordinator"
+        path = self.repo / "coordinator-settings.json"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        value = self.assert_blocked("command_execution_forbidden", lines(step(tool_name="run_command"), result()), config_path=path)
+        self.assertEqual(value["blocked_tool_name"], "run_command")
+        self.assert_blocked("command_execution_forbidden", lines(step(tool_info={"name": "execute_command"}), result()), config_path=path)
+
+    def test_coordinator_owned_checks_use_accept_edits_mode_without_bypass(self):
+        config = load_config(GEMINI_CONFIG)
+        config["runtimes"]["antigravity"]["verification_owner"] = "coordinator"
+        path = self.repo / "coordinator-settings.json"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        value = self.invoke(config_path=path)
+        self.assertEqual(value["status"], "COMPLETED", value)
+        argv = self.factory.call_args[0][0]
+        self.assertEqual(argv[argv.index("--mode") + 1], "accept-edits")
+        self.assertNotIn("--dangerously-skip-permissions", argv)
+
+    def test_project_default_worker_owned_checks_accept_observed_command_tools(self):
+        self.assertEqual(load_config(GEMINI_CONFIG)["runtimes"]["antigravity"]["verification_owner"], "worker")
+        for event in (step(tool_name="run_command"), step(tool_info={"name": "execute_command"})):
+            with self.subTest(event=event):
+                value = self.invoke(lines(event, result()))
+                self.assertEqual(value["status"], "COMPLETED", value)
+                self.assertEqual(value["diagnostic_code"], "completed")
 
     def test_custom_model_and_worker_owned_checks_follow_explicit_config(self):
-        config = load_config()
+        config = load_config(GEMINI_CONFIG)
         configured_model = "custom-external-model"
         config["runtimes"]["antigravity"]["models"].append(configured_model)
         config["runtimes"]["antigravity"]["verification_owner"] = "worker"
@@ -159,7 +213,10 @@ class ContractTests(unittest.TestCase):
         value = self.invoke(lines(init, step(tool_name="run_command"), result()), model=configured_model, config_path=path)
         self.assertEqual(value["status"], "COMPLETED", value)
         self.assertEqual(value["observed_model"], configured_model)
-        self.assertEqual(self.factory.call_args[0][0][2], configured_model)
+        argv = self.factory.call_args[0][0]
+        self.assertEqual(argv[2], configured_model)
+        self.assertEqual(argv[argv.index("--mode") + 1], "auto")
+        self.assertNotIn("--dangerously-skip-permissions", argv)
 
     def test_invalid_or_missing_config_blocks_before_launch(self):
         path = self.repo / "bad-settings.json"
@@ -167,18 +224,34 @@ class ContractTests(unittest.TestCase):
         for candidate in (path, self.repo / "missing.json"):
             self.assert_blocked("invalid_config", config_path=candidate)
             self.factory.assert_not_called()
+        for other_config in (CHATGPT_CONFIG, CLAUDE_CONFIG):
+            self.assert_blocked("unsupported_selection", config_path=other_config)
+            self.factory.assert_not_called()
 
     def test_cli_accepts_config_without_forwarding_it_to_provider(self):
         path = self.repo / "settings.json"
-        path.write_text(json.dumps(load_config()), encoding="utf-8")
+        path.write_text(json.dumps(load_config(GEMINI_CONFIG)), encoding="utf-8")
         stream = io.StringIO()
         fake = FakeProcess(lines(result()))
         with contextlib.redirect_stdout(stream), mock.patch.object(adapter.subprocess, "Popen", return_value=fake) as spawn, mock.patch.object(adapter, "_windows_job", return_value=None), mock.patch.object(adapter.shutil, "which", return_value="fake-agy"):
-            code = adapter.main(["--repo-root", str(self.repo), "--handoff-file", str(self.handoff), "--model", TEST_MODEL, "--effort", "high", "--config", str(path)])
+            code = adapter.main(["--repo-root", str(self.repo), "--handoff-file", str(self.handoff), "--model", TEST_MODEL, "--effort", "high", "--config", str(path), "--result-protocol", "legacy"])
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(stream.getvalue())["status"], "COMPLETED")
         self.assertNotIn("--config", spawn.call_args[0][0])
         self.assertNotIn(str(path), spawn.call_args[0][0])
+
+    def test_cli_relative_config_uses_caller_directory_before_provider_launch(self):
+        config = load_config(GEMINI_CONFIG)
+        config["runtimes"]["antigravity"]["models"].append("caller-custom-model")
+        (self.repo / "caller-settings.json").write_text(json.dumps(config), encoding="utf-8")
+        # Missing handoff stops before any provider lookup/spawn, after resolving custom model policy.
+        value = subprocess.run([sys.executable, "-B", str(Path(adapter.__file__)),
+                                "--repo-root", str(self.repo), "--handoff-file", "missing.txt",
+                                "--model", "caller-custom-model", "--effort", "high",
+                                "--config", "caller-settings.json"], cwd=self.repo, capture_output=True,
+                               text=True, encoding="utf-8", check=False)
+        self.assertEqual(value.returncode, 1, value.stderr)
+        self.assertEqual(json.loads(value.stdout)["diagnostic_code"], "invalid_paths")
 
     def test_authentication_failure_is_sanitized(self):
         value = self.assert_blocked("authentication_failed", "", stderr="Authentication required; secret=never-print\n", returncode=1)
@@ -302,6 +375,146 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(len(stream.getvalue().splitlines()), 1)
         self.assertEqual(json.loads(stream.getvalue())["diagnostic_code"], "unsupported_selection")
+
+    def compact(self, status="completed"):
+        return {"schema_version": 1, "phase_index": 8, "status": status, "summary": "Implemented the client.",
+                "checks": {"focused": "passed" if status == "completed" else "not_run"},
+                "evidence_path": "reports/phase-8.md",
+                "next_action": None if status == "completed" else "Run the remaining authorized check."}
+
+    def compact_args(self):
+        return {"result_protocol": "compact-json-v1", "phase_index": 8,
+                "evidence_path": "reports/phase-8.md", "required_checks": ["focused"]}
+
+    def test_minimal_completed_and_blocked_replies_need_no_evidence_read(self):
+        for status, blocker, exit_code in (("completed", None, 0), ("blocked", "Provide an approved fixture.", 1)):
+            payload = {"phase_index": 8, "status": status, "blocker": blocker}
+            value = self.invoke(lines(result(json.dumps(payload))), result_protocol="phase-status-v1", phase_index=8)
+            self.assertEqual(value["worker_result"], payload)
+            self.assertEqual(value["status"], status.upper())
+            self.assertEqual(adapter.result_exit_code(value), exit_code)
+            self.assertIsNone(self.cleanup_call)
+            self.assertNotIn("--continue", self.factory.call_args.args[0])
+
+    def test_minimal_rejects_nonterminal_legacy_malformed_or_wrong_phase(self):
+        valid = {"phase_index": 8, "status": "completed", "blocker": None}
+        for response in ("COMPLETED", json.dumps(self.compact()), json.dumps({**valid, "phase_index": 9}),
+                         json.dumps({**valid, "status": "checkpoint"}), json.dumps(valid) + " " * 1024):
+            value = self.invoke(lines(result(response)), result_protocol="phase-status-v1", phase_index=8)
+            self.assertEqual(value["diagnostic_code"], "invalid_worker_response")
+            self.assertIsNone(value["worker_result"])
+
+    def test_minimal_requires_phase_and_worker_owner_before_spawn(self):
+        value = self.invoke(result_protocol="phase-status-v1")
+        self.assertEqual(value["diagnostic_code"], "invalid_result_context")
+        self.factory.assert_not_called()
+        config = load_config(GEMINI_CONFIG)
+        config["runtimes"]["antigravity"]["verification_owner"] = "coordinator"
+        path = self.repo / "coordinator.json"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        value = self.invoke(result_protocol="phase-status-v1", phase_index=8, config_path=path)
+        self.assertEqual(value["diagnostic_code"], "worker_verification_required")
+        self.factory.assert_not_called()
+
+    def test_minimal_cli_explicit_protocol_needs_only_phase_binding(self):
+        payload = {"phase_index": 8, "status": "completed", "blocker": None}
+        fake = FakeProcess(lines(result(json.dumps(payload))))
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream), mock.patch.object(adapter.subprocess, "Popen", return_value=fake), mock.patch.object(adapter, "_windows_job", return_value=None), mock.patch.object(adapter.shutil, "which", return_value="fake-agy"):
+            code = adapter.main(["--repo-root", str(self.repo), "--handoff-file", str(self.handoff),
+                                 "--model", TEST_MODEL, "--effort", "high", "--phase-index", "8",
+                                 "--result-protocol", "phase-status-v1"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stream.getvalue())["worker_result"], payload)
+
+    def test_minimal_keeps_permission_auth_and_cleanup_failures_fatal(self):
+        payload = {"phase_index": 8, "status": "completed", "blocker": None}
+        args = {"result_protocol": "phase-status-v1", "phase_index": 8}
+        value = self.invoke(lines(step(tool_name="run_command", tool_info={"error": {
+                    "type": "permission_denied", "message": "Permission denied"}}), result(json.dumps(payload))), **args)
+        self.assertEqual(value["diagnostic_code"], "permission_denied")
+        self.assertIsNone(value["worker_result"])
+        value = self.invoke(lines(result(json.dumps(payload))), stderr="Please sign in\n", **args)
+        self.assertEqual(value["diagnostic_code"], "authentication_failed")
+        fake = FakeProcess(lines(result(json.dumps(payload))))
+        with mock.patch.object(adapter, "_close_job", side_effect=adapter.PhaseError("cleanup_failed")):
+            value = run_adapter(self.repo, self.handoff, executable=["fake-agy"],
+                                popen_factory=lambda *a, **k: fake, job_factory=lambda _: object(), **args)
+        self.assertEqual(value["diagnostic_code"], "cleanup_failed")
+        self.assertIsNone(value["worker_result"])
+
+    def test_compact_statuses_and_cli_exit_codes(self):
+        for status, expected, exit_code in (("completed", "COMPLETED", 0),
+                ("verification_required", "VERIFICATION_REQUIRED", 2), ("checkpoint", "CHECKPOINT", 2),
+                ("blocked", "BLOCKED", 1)):
+            payload = self.compact(status)
+            value = self.invoke(lines(result(json.dumps(payload))), **self.compact_args())
+            self.assertEqual(value["status"], expected, value)
+            self.assertEqual(value["worker_result"], payload)
+            self.assertEqual(adapter.result_exit_code(value), exit_code)
+            self.assertEqual(value["cli_status"], "SUCCESS")
+            self.assertIsNone(self.cleanup_call)
+
+    def test_compact_does_not_fall_back_or_accept_wrong_assignment(self):
+        bad = self.compact(); bad["phase_index"] = 9
+        for response in ("COMPLETED", json.dumps(bad), "{}", json.dumps(self.compact()) + " " * 4096):
+            value = self.invoke(lines(result(response)), **self.compact_args())
+            self.assertEqual(value["status"], "BLOCKED")
+            self.assertEqual(value["diagnostic_code"], "invalid_worker_response")
+            self.assertIsNone(value["worker_result"])
+
+    def test_compact_keeps_permission_and_cleanup_failures_fatal(self):
+        value = self.invoke(lines(step(tool_name="run_command", tool_info={"error": {"type": "permission_denied", "message": "Permission denied"}}),
+                                  result(json.dumps(self.compact("verification_required")))), **self.compact_args())
+        self.assertEqual(value["diagnostic_code"], "permission_denied")
+        self.assertIsNone(value["worker_result"])
+        fake = FakeProcess(lines(result(json.dumps(self.compact()))))
+        with mock.patch.object(adapter, "_close_job", side_effect=adapter.PhaseError("cleanup_failed")):
+            value = run_adapter(self.repo, self.handoff, executable=["fake-agy"],
+                                popen_factory=lambda *a, **k: fake, job_factory=lambda _: object(), **self.compact_args())
+        self.assertEqual(value["diagnostic_code"], "cleanup_failed")
+        self.assertIsNone(value["worker_result"])
+
+    def test_compact_default_requires_context_before_spawn(self):
+        value = self.invoke(result_protocol="compact-json-v1")
+        self.assertEqual(value["diagnostic_code"], "invalid_result_context")
+        self.factory.assert_not_called()
+
+    def test_compact_nested_text_cannot_bypass_legacy_secret_redaction(self):
+        for field in ("summary", "next_action"):
+            for text in ("Bearer do-not-log", "password=do-not-log", "api_key=do-not-log"):
+                payload = self.compact("blocked"); payload[field] = text
+                value = self.invoke(lines(result(json.dumps(payload))), **self.compact_args())
+                self.assertEqual(value["diagnostic_code"], "invalid_worker_response")
+                self.assertIsNone(value["worker_result"])
+                self.assertNotIn("do-not-log", json.dumps(value))
+
+    def test_compact_runtime_and_auth_failures_override_valid_pending_verification(self):
+        payload = result(json.dumps(self.compact("verification_required")))
+        value = self.invoke(lines({"event": "init", "init": {"model": "wrong-model"}}, payload), **self.compact_args())
+        self.assertEqual(value["diagnostic_code"], "model_mismatch")
+        self.assertIsNone(value["worker_result"])
+        value = self.invoke(lines(payload), stderr="Please sign in\n", **self.compact_args())
+        self.assertEqual(value["diagnostic_code"], "authentication_failed")
+        self.assertIsNone(value["worker_result"])
+
+    def test_compact_escaped_lone_surrogate_is_a_safe_structured_failure(self):
+        for field in ("summary", "next_action", "evidence_path"):
+            payload = self.compact("blocked"); payload[field] = chr(0xD800)
+            value = self.invoke(lines(result(json.dumps(payload))), **self.compact_args())
+            self.assertEqual(value["diagnostic_code"], "invalid_worker_response")
+            self.assertIsNone(value["worker_result"])
+            json.dumps(value, ensure_ascii=False).encode("utf-8")
+
+    def test_compact_cli_requires_expected_context_and_returns_two(self):
+        fake = FakeProcess(lines(result(json.dumps(self.compact("verification_required")))))
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream), mock.patch.object(adapter.subprocess, "Popen", return_value=fake), mock.patch.object(adapter, "_windows_job", return_value=None), mock.patch.object(adapter.shutil, "which", return_value="fake-agy"):
+            code = adapter.main(["--repo-root", str(self.repo), "--handoff-file", str(self.handoff),
+                                 "--model", TEST_MODEL, "--effort", "high", "--phase-index", "8",
+                                 "--evidence-path", "reports/phase-8.md", "--required-check", "focused"])
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(stream.getvalue())["status"], "VERIFICATION_REQUIRED")
 
 
 class RealLocalProcessTests(unittest.TestCase):

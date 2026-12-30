@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "runtimes": {
+    "claude": {
+      "models": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+      "verification_owner": "worker"
+    }
+  },
+  "routing": {
+    "frontend": {
+      "low": {"runtime": "claude", "model": "claude-haiku-5-5"},
+      "medium": {"runtime": "claude", "model": "claude-sonnet-5-5"},
+      "high": {"runtime": "claude", "model": "claude-sonnet-5-5"}
+    },
+    "non_frontend": {
+      "critical_or_complex": {"runtime": "claude", "model": "claude-opus-5-5"},
+      "mechanical": {"runtime": "claude", "model": "claude-haiku-5-5"},
+      "bounded": {"runtime": "claude", "model": "claude-sonnet-5-5"},
+      "fallback": {"runtime": "claude", "model": "claude-opus-5-5"}
+    }
+  }
+}
