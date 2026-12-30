@@ -47,7 +47,7 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 
 | Capability | Document | What it does | Status |
 | --- | --- | --- | --- |
-| <name> | [<title>](<sub-feature>.md) | <business purpose> | `LOCAL_ONLY` |
+| <name> | [<document title>](<sub-feature>.md) | <business purpose> | `LOCAL_ONLY` |
 
 ### The normal journey
 

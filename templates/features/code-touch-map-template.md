@@ -26,6 +26,6 @@ A Code Touch Map tells the next person which files to open first. It is not a fi
 | Route handler | `<frontend-dir>/src/...` | `<GET/POST>` | <secret or rate limit rule> |
 | Controller / handler | `<backend-dir>/src/...` | `<method>` | <authorization> |
 | Service / domain | `<backend-dir>/src/...` | `<method>` | <transaction or ownership rule> |
-| Migration / schema | `<migrations-dir>/...` | `<object>` | <constraint or lifecycle> |
+| Migration / schema | `<migrations-dir>/...` | `<schema object>` | <constraint or lifecycle> |
 | Worker / job | `<worker-dir>/src/...` | `<function>` | <contract or logging rule> |
 | Test | `<test path>` | `<test name>` | <what it proves> |

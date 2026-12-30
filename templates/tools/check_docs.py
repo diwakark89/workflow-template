@@ -42,7 +42,13 @@ CODE_EXTENSIONS = frozenset(
     "c cpp cs css go gradle h html java js json jsx kt md php proto ps1 py rb rs scss sh sql "
     "swift tf toml ts tsx xml yaml yml".split()
 )
-HTML_TAGS = frozenset("a b br details i img kbd p span sub summary sup table tbody td th thead tr".split())
+# Templates use some of these words too, so a tag counts as HTML only when bare or carrying attributes.
+HTML_ELEMENTS = frozenset(
+    "a area article aside audio b body br button canvas caption code data details dialog div em figure "
+    "footer form head header html i iframe img input kbd label li link main map menu meta nav object ol "
+    "option p pre script section select slot source span strong style sub summary sup svg table tbody td "
+    "template th thead time title tr ul var video".split()
+)
 PARENT_LINE_BUDGET = 250
 CHILD_LINE_BUDGET = 300
 CELL_WORD_BUDGET = 25
@@ -125,8 +131,10 @@ def _template_placeholders(templates: Path | None) -> set[str]:
 
 
 def _is_html(token: str) -> bool:
-    name = token.strip("<>/ ").split(" ", 1)[0].lower()
-    return name in HTML_TAGS or "://" in token or "@" in token
+    inner = token.strip("<>/ ")
+    name = inner.split(" ", 1)[0].lower()
+    tag = inner.lower() in (name, "details open") or "=" in inner
+    return (name in HTML_ELEMENTS and tag) or "://" in token or "@" in token
 
 
 class Checker:

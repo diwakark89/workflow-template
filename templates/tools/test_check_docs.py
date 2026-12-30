@@ -161,6 +161,25 @@ class Placeholders(DocsCase):
         self.assertEqual([], self.codes())
 
 
+    def test_an_html_element_is_not_a_placeholder_when_a_template_uses_the_same_word(self):
+        self.write("docs/templates/x-template.md", "[<title>](a.md) <code> <object>\n")
+        self.write("docs/a.md", 'Sets <title> and <code>, closes </object>, keeps <title lang="en">.\n')
+        self.assertEqual([], self.codes("docs/a.md"))
+
+    def test_a_phrase_that_starts_with_an_element_name_is_still_a_placeholder(self):
+        self.write("docs/a.md", "Named <title of the page> and <code for this error>.\n")
+        self.assertEqual(["<title of the page>", "<code for this error>"], self.details("docs/a.md"))
+
+
+    def test_an_unfilled_sentence_that_starts_like_a_tag_is_still_a_placeholder(self):
+        self.write("docs/a.md", "<a trap or an order of reading>\n")
+        self.assertEqual(["placeholder"], self.codes("docs/a.md"))
+
+    def test_real_tags_with_attributes_are_not_placeholders(self):
+        self.write("docs/a.md", '<a href="x.md">x</a> <details open> <br /> <td colspan="2">\n')
+        self.assertEqual([], self.codes("docs/a.md"))
+
+
 class Portability(DocsCase):
     def test_machine_paths_are_errors(self):
         self.write("docs/a.md", "C:\\Users\\someone\\x.md\n\nfile:///tmp/x\n")

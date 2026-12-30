@@ -67,4 +67,4 @@ components. Otherwise the sub-feature template is enough.
 
 - Code Touch Map: [<sub-feature>](<sub-feature>.md#code-touch-map)
 - Tests: `<test path>`
-- Runbook or ADR: <link>
+- Runbook or ADR: <runbook or ADR link>

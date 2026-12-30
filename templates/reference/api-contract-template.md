@@ -31,7 +31,7 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 
 | Status | Error code | When |
 | --- | --- | --- |
-| <status> | `<code>` | <condition> |
+| <status> | `<error code>` | <condition> |
 
 **Repeat and concurrency:** <what a retry or a second caller gets>
 

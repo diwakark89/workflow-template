@@ -1,4 +1,4 @@
-# <Area> data
+# <Data area> data
 
 <!--
 Delete this comment in the finished document. Rules: templates/README.md (or the repo's copy of it)

@@ -13,4 +13,4 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 
 | Feature | What people can do | Status | Sub-features |
 | --- | --- | --- | --- |
-| [<Feature name>](<feature>/README.md) | <one plain sentence> | `LIVE` / `LOCAL_ONLY` / `FUTURE` / `IDEA` | [<title>](<feature>/<sub-feature>.md) |
+| [<Feature name>](<feature>/README.md) | <one plain sentence> | `LIVE` / `LOCAL_ONLY` / `FUTURE` / `IDEA` | [<document title>](<feature>/<sub-feature>.md) |

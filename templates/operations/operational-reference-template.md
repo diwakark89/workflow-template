@@ -1,4 +1,4 @@
-# <Area> reference
+# <Operational area> reference
 
 <!--
 Delete this comment in the finished document. Rules: templates/README.md (or the repo's copy of it)

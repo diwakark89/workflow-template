@@ -98,7 +98,7 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 | --- | --- | --- | --- |
 | <Page, component, hook, API client> | `<frontend-dir>/src/...` | `<symbol>` | <invariant> |
 | <Controller, service, repository> | `<backend-dir>/src/...` | `<symbol>` | <invariant> |
-| <Migration> | `<migrations-dir>/...` | `<object>` | <invariant> |
+| <Migration> | `<migrations-dir>/...` | `<schema object>` | <invariant> |
 | <Tests> | `<test path>` | `<test name>` | <what it proves> |
 
 ### Flags and configuration

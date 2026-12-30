@@ -38,11 +38,6 @@ Read:
 Capture Git status. Keep unrelated uncommitted changes as they are. Never open, copy or move credential or
 private environment files; report them by path.
 
-Before changing anything, record what the documentation already gets wrong, so old findings stay apart from
-new ones. From `PROJECT_ROOT`:
-
-`python -B <TEMPLATE_ROOT>/tools/check_docs.py <DOCS_ROOT> --templates <TEMPLATES_DIR>`
-
 ## 2. Settle conventions
 
 The project's established conventions win over template defaults. Before writing, record a table:
@@ -65,22 +60,28 @@ Ask when two sources conflict and neither is clearly current.
 
 ## 3. Install the templates
 
-1. For each file in `TEMPLATE_ROOT`, find the project's file for the same job.
+1. For each file in `TEMPLATE_ROOT`, find the project's counterpart: its template for the same kind of
+   document. For a document a project has only once (documentation index, feature index, update rules,
+   architecture, local development, testing strategy, gap tracker), the existing document counts too: leave our
+   template for it out.
 2. Copy into `TEMPLATES_DIR` only the files with no counterpart, keeping the layout, including `README.md` and
    `tools/`, without `__pycache__`. Never copy over an existing template.
-3. Before merging into a counterpart, preserve it. A tracked, unmodified file is preserved by Git; record
+3. Before merging into an existing template, preserve it. A tracked, unmodified file is preserved by Git; record
    the commit. Copy anything else to `TEMPLATES_DIR/legacy/<UTC timestamp>/`. The checker and its tests are
    tools, not templates: replace older copies after preserving them.
 4. Fill in real component names and directories. Remove rows for components that do not exist.
 5. Apply the convention decisions to the templates and to `TEMPLATES_DIR/README.md`. Point its rows at the
-   project's own template where one was kept, and rewrite or remove links that leave `TEMPLATES_DIR`.
+   project's own template or document where one was kept, and rewrite or remove links that leave `TEMPLATES_DIR`.
 6. Keep each edited file's line endings.
 7. Run `python -B -m unittest discover -s <TEMPLATES_DIR>/tools -p "test_*.py"`.
+8. Before writing any document, run the docs-wide check in section 6, step 1, and keep its output. It separates
+   what was already wrong from what you add.
 
 ## 4. Build the structure
 
-- With `features:` scope, write only those features' documents and their feature index entries. List other
-  missing documents in the report instead of creating them.
+- With `features:` scope, write only those features' documents, their feature index entries and the updates the
+  project's rules require for them, such as gap tracker rows. Do not create other documents; list missing ones
+  in the report.
 - Otherwise, create or update the documentation index, the feature index and the update rules. Add
   architecture, component guides, local development, testing strategy and the gap tracker only where the
   project has no document that already does that job.
@@ -137,14 +138,18 @@ what rules protect it, what happens when it fails, what is missing and which fil
 
 ## 6. Verify
 
-1. Run `python -B <CHECKER> <DOCS_ROOT> --repo <PROJECT_ROOT>`, adding `--allow-code <prefix>` for each prefix
-   the project keeps. Fix every error in new documents and on lines you added or changed, and review their
-   warnings. Compare with the first run and report the other errors without fixing them.
+1. From `PROJECT_ROOT`, run `python -B <CHECKER> <DOCS_ROOT> --repo <PROJECT_ROOT>`, adding
+   `--allow-code <prefix>` for each prefix the project keeps. Fix every error in new documents and on lines you
+   added or changed, and review their warnings. Compare with the run from section 3, made with the same command,
+   and report the other errors without fixing them. That run skips the templates, so run the checker on
+   `TEMPLATES_DIR` as well.
 2. Reread each new or changed document against the code, one statement at a time, looking for a reason it is
    wrong. Start with "Turned on by", "What people can do", screens another feature owns, limits, endpoints and
    status codes. The checker finds broken references; it cannot tell whether a sentence is true.
-3. Run `git -c core.whitespace=cr-at-eol diff --check` and confirm that only documentation and
-   `TEMPLATES_DIR` changed.
+3. Run `git -c core.whitespace=cr-at-eol diff --check`. It skips untracked files, so for each new file also run
+   `git -c core.whitespace=cr-at-eol diff --check --no-index -- /dev/null <file>`. Any output is a problem; the
+   exit code is not zero even for a clean file. Then run `git status --short --untracked-files=all` and confirm
+   that only documentation and `TEMPLATES_DIR` changed.
 
 ## Final report
 

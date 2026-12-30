@@ -25,7 +25,7 @@ Delete this comment in the finished record. Rules: templates/README.md (or the r
 
 ## Alternatives considered
 
-- **<Option>:** <why it was not chosen>
+- **<Rejected option>:** <why it was not chosen>
 
 ## Consequences
 

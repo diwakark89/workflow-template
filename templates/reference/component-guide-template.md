@@ -21,7 +21,7 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 
 | Direction | Contract | Notes |
 | --- | --- | --- |
-| Serves / Calls | [<title>](<api-document>.md) | <rule> |
+| Serves / Calls | [<document title>](<api-document>.md) | <rule> |
 
 ## Data it owns
 
