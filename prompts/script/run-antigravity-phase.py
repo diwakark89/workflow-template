@@ -547,7 +547,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     result = run_phase(args.repo_root, args.handoff_file, args.model, args.effort, args.timeout_seconds,
                       config_path=args.config, result_protocol=args.result_protocol, phase_index=args.phase_index,
                       evidence_path=args.evidence_path, required_checks=args.required_check)
-    print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+    # ASCII only: a Windows pipe takes the ANSI code page, which would fail on or corrupt worker text.
+    print(json.dumps(result, ensure_ascii=True, allow_nan=False))
     return result_exit_code(result)
 
 

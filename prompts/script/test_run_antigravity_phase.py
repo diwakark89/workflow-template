@@ -517,6 +517,22 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(json.loads(stream.getvalue())["status"], "VERIFICATION_REQUIRED")
 
 
+class CliOutputEncodingTests(unittest.TestCase):
+    def test_result_is_utf8_json_when_stdout_uses_an_ansi_code_page(self):
+        # A Windows pipe gets the ANSI code page: cp1252 cannot encode an arrow, Chinese or emoji,
+        # and writes u-umlaut as a byte that a UTF-8 reader rejects.
+        for text in ("rename a \u2192 b", "\u4e2d\u6587 \U0001f600", "Gr\u00fc\u00dfe", "lone \ud800"):
+            with self.subTest(text=ascii(text)):
+                worker = {"status": "BLOCKED", "response": "BLOCKED: " + text}
+                raw = io.BytesIO()
+                stdout = io.TextIOWrapper(raw, encoding="cp1252")
+                with contextlib.redirect_stdout(stdout), mock.patch.object(adapter, "run_phase", return_value=worker):
+                    code = adapter.main(["--repo-root", ".", "--handoff-file", "x", "--model", "m", "--effort", "high"])
+                stdout.flush()
+                self.assertEqual(code, 1)
+                self.assertEqual(json.loads(raw.getvalue().decode("utf-8")), worker)
+
+
 class RealLocalProcessTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
