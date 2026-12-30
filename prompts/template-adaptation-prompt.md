@@ -20,6 +20,10 @@ Produce a working, self-contained package that does not depend on TEMPLATE_ROOT
 after migration. Perform the adaptation and verification; do not implement any
 application feature or execute an implementation plan.
 
+This prompt adapts the implementation workflow only. It does not adapt the
+documentation templates or write documentation; use
+`documentation-adaptation-prompt.md` for that.
+
 If the session is in Plan Mode or read-only, inspect and present the proposed
 changes without writing files.
 
@@ -81,12 +85,24 @@ Determine the actual project name, components, protected paths, documentation
 locations, plan/checkpoint conventions, toolchain requirements, and validation
 commands. Verify cited paths and commands through repository evidence.
 
-Do not read private environment files or credentials.
+Do not read private environment files or credentials. A file whose name suggests
+a credential or secret is never opened, hashed, copied, moved or archived, even
+inside `PROMPTS_ROOT`. Report its path, and whether Git tracks it, in the final
+report.
 
 ## 2. Preserve existing versions
 
 Identify only workflow files being replaced or relocated. Do not archive the
 entire prompts directory.
+
+Match existing files to destination files by purpose, not only by name. An older
+prompt saved under another name (for example a numbered brainstorming prompt) is
+archived with its replacement, so two active copies do not remain.
+
+If more than one workflow version exists (for example `coding-agent` and
+`coding-agent-v2`), establish which is active from instruction files, trackers,
+plans and Git history. Merge project requirements from the active one. If the
+evidence does not settle it, ask before replacing or archiving any of them.
 
 Before replacement, preserve their exact bytes under:
 
@@ -109,7 +125,9 @@ copies only after archived bytes are verified and replacements pass validation.
 ## 3. Tailor the prompts
 
 Use the reusable templates for workflow capabilities and the destination
-project's current instructions for project requirements. Replace generic
+project's current instructions for project requirements. Where a template default
+differs from an established project convention, the project's convention wins;
+record the difference in the final report. Replace generic
 discovery guidance with verified project-specific references where established:
 
 - Production component boundaries and protected components.
@@ -135,6 +153,12 @@ Preserve:
 ## 4. Migrate and adapt the scripts
 
 Copy all 9 Python files (4 scripts + 5 unit tests, excluding `__pycache__`) into `SCRIPT_DIR`.
+
+Before replacing a script, list every other Python file in `SCRIPT_DIR` and every
+file that imports a module being replaced. For each project test outside the nine
+files: port it if it covers behavior the new scripts still have, or archive it
+with the migration manifest if it only covers replaced behavior. Record the
+choice. Verification step 5 must finish with no errors.
 
 Verify their grouped-layout defaults:
 - `workflow_config.py` and `phase_invocation.py` default `DEFAULT_CONFIG` to
@@ -200,6 +224,8 @@ Provide:
 - Project-specific rules incorporated, with evidence.
 - Script/path changes and configuration behavior.
 - Archived files and manifest location.
+- Project tests ported or archived, and why.
+- Credential-like files found, by path only.
 - Tests actually run and their results.
 - Remaining external references or compatibility blockers.
 - Confirmation that source templates, application code, existing execution

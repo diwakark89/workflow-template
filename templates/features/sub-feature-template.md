@@ -6,6 +6,8 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 - Describe how it works today. No history, phase numbers or plan codes.
 - When code is removed, delete what describes it.
 - About 300 lines at most. Table cells: two sentences, about 25 words.
+- Write from the code. Before "Turned on by", search for flags, visibility constants and plan limits.
+- Delete an optional section rather than fill it with filler.
 -->
 
 ## Human Orientation
@@ -30,6 +32,12 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 - <observable behavior>
 - <observable behavior>
 
+### Scope
+
+**In scope:** <behavior this workflow owns>
+
+**Out of scope:** <neighbouring behavior, with the document that owns it>
+
 ### Journey
 
 1. <trigger>
@@ -42,6 +50,12 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 
 - <limitation, or "None known">
 
+### Later
+
+<!-- Optional. -->
+
+- `FUTURE`: <planned, not built>
+
 ## Engineering Reference
 
 ### Business rules
@@ -53,6 +67,18 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 | Situation | What happens |
 | --- | --- |
 | <error, conflict, timeout, retry or partial failure> | <what the person sees and what stays safe> |
+
+### How data moves
+
+<!-- Optional. Delete when the parent's diagram already covers this workflow. -->
+
+```text
+<trigger>
+  -> <entry point>
+  -> <service>
+  -> <database or external service>
+  -> <result>
+```
 
 ### APIs
 
@@ -93,3 +119,9 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 
 - [Parent feature](README.md)
 - <ADR, runbook, query catalog, adjacent sub-feature>
+
+### Notes for agents
+
+<!-- Optional. -->
+
+- <a trap, a protected path or an order of reading specific to this workflow>

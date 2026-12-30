@@ -13,6 +13,7 @@ results, and transport explicitly selected external or manifest-pinned commands.
 prompts/                                      PROMPTS_ROOT
   README.md                                   This workflow package guide
   template-adaptation-prompt.md               Prompt to adapt this package into another repo
+  documentation-adaptation-prompt.md          Prompt to adapt the templates and write documentation
   ai-chat/                                    Optional brainstorming & TDD handoff prompts
     brainstorming-feature.md
     tdd-handoff.md

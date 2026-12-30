@@ -13,7 +13,8 @@ workflow-template/
 ├── README.md                                          # Complete guide (this file)
 ├── prompts/
 │   ├── README.md                                      # Detailed workflow & compatibility reference
-│   ├── template-adaptation-prompt.md                  # Prompt to adapt this package into another repo
+│   ├── template-adaptation-prompt.md                  # Prompt to adapt the workflow into another repo
+│   ├── documentation-adaptation-prompt.md             # Prompt to adapt the templates and write docs
 │   ├── ai-chat/                                       # Generic brainstorming & TDD handoff prompts
 │   │   ├── brainstorming-feature.md                   # Interactive PM/architect feature brainstorming
 │   │   └── tdd-handoff.md                             # AI-agent-ready TDD generation standard
@@ -38,7 +39,22 @@ workflow-template/
 └── templates/
     ├── README.md                                      # Template index & writing rules
     ├── adr-template.md                                # Architecture Decision Record template
+    ├── tools/
+    │   ├── check_docs.py                              # Stdlib documentation checker
+    │   └── test_check_docs.py                         # Checker behavior tests
+    ├── project/
+    │   ├── docs-index-template.md                     # Documentation entry page
+    │   ├── documentation-update-rules-template.md     # Which change updates which document
+    │   ├── local-development-template.md              # Setup and run commands
+    │   ├── testing-strategy-template.md               # Test levels and commands
+    │   └── gap-tracker-template.md                    # Open gaps and drift
+    ├── reference/
+    │   ├── api-contract-template.md                   # API contract
+    │   ├── architecture-template.md                   # System architecture
+    │   ├── component-guide-template.md                # Component duties and paths
+    │   └── database-template.md                       # Tables, constraints and lifecycle
     ├── features/
+    │   ├── feature-index-template.md                  # Index of all features
     │   ├── feature-readme-template.md                 # Parent business-feature README template
     │   ├── sub-feature-template.md                    # Focused sub-feature slice template
     │   ├── code-touch-map-template.md                 # Implementation-backed change-routing map
@@ -90,6 +106,9 @@ python -B prompts/script/workflow_config.py --config <agent-config.json> --plan 
 
 # 4. Run the full offline unit test suite (all 5 test modules)
 python -B -m unittest discover -s prompts/script -p "test_*.py" -v
+
+# 5. Run the documentation checker tests
+python -B -m unittest discover -s templates/tools -p "test_*.py" -v
 ```
 
 Notes:
@@ -238,7 +257,8 @@ Reusable prompts for designing features before planning implementation:
 ## Adopting into Another Project
 
 1. **Direct copy:** Copy `prompts/coding-agent/`, `prompts/script/`, `prompts/README.md` (and optionally `prompts/ai-chat/` and `templates/`) into your target repository, then run the validation and unit test commands above.
-2. **Tailored adaptation:** Run [`prompts/template-adaptation-prompt.md`](prompts/template-adaptation-prompt.md) with `TEMPLATE_ROOT` and `PROJECT_ROOT` filled in. It inspects the target repo, archives any replaced workflow files under `legacy/<UTC timestamp>/` with a SHA-256 manifest, tailors prompts to real project paths/commands while keeping scripts dependency-free, and verifies everything offline.
+2. **Tailored workflow:** Run [`prompts/template-adaptation-prompt.md`](prompts/template-adaptation-prompt.md) with `TEMPLATE_ROOT` and `PROJECT_ROOT` filled in. It inspects the target repo, archives any replaced workflow files under `legacy/<UTC timestamp>/` with a SHA-256 manifest, tailors prompts to real project paths/commands while keeping scripts dependency-free, and verifies everything offline. It does not touch documentation.
+3. **Tailored documentation:** Run [`prompts/documentation-adaptation-prompt.md`](prompts/documentation-adaptation-prompt.md) with `TEMPLATE_ROOT` (the `templates` directory), `PROJECT_ROOT` and `SCOPE`. It fits the templates to the project's conventions, writes the indexes and update rules, writes feature documents from the code and checks them.
 
 ---
 
@@ -256,19 +276,26 @@ See [`templates/README.md`](templates/README.md) for the complete writing rules,
 | [`operations/operational-reference-template.md`](templates/operations/operational-reference-template.md) | Governed committed configuration baseline (no secrets) |
 | [`operations/operational-runbook-template.md`](templates/operations/operational-runbook-template.md) | Verified, repeatable operator procedure named for the job (never for a phase) |
 
+The `project/` and `reference/` templates cover the documentation index, update rules, setup, testing, gap tracking, APIs, data, components and architecture. [`tools/check_docs.py`](templates/tools/check_docs.py) checks finished documents against the repository:
+
+```powershell
+python -B templates/tools/check_docs.py <docs-folder> --repo <repository-root>
+```
+
 Core writing rule: **describe how the system works today**—no phase numbers, plan codes, commit hashes, or hardcoded local paths inside living reference docs.
 
 ---
 
 ## Contributing
 
-1. **Keep scripts dependency-free:** Scripts under `prompts/script/` must use Python 3.11+ standard library modules only.
+1. **Keep scripts dependency-free:** Scripts under `prompts/script/` and `templates/tools/` must use Python 3.11+ standard library modules only.
 2. **Avoid machine-specific paths or secrets:** Use placeholders (`<REPO_ROOT>`, `<WORKFLOW_DIR>`, `<SCRIPT_DIR>`) and `__file__`-relative discovery—never commit hardcoded local paths or credentials.
 3. **Preserve compatibility & safety invariants:** Keep configs valid against `schema_version: 1`, maintain `compact-json-v1` / `legacy` compatibility, preserve manifest containment/hash checks in `run-phase-command.py`, and keep `with_phase_status` pure.
 4. **Keep docs aligned:** When modifying files, paths, routing defaults, or CLI flags, update `README.md`, `prompts/README.md`, and `templates/README.md` together.
 5. **Verify before submitting:**
    - Validate `chatgpt-workflow-config.json`, `claude-workflow-config.json`, and `gemini-workflow-config.json` (plus default discovery).
    - Run `python -B -m unittest discover -s prompts/script -p "test_*.py" -v`.
+   - Run `python -B -m unittest discover -s templates/tools -p "test_*.py" -v`.
    - Run `git diff --check` and confirm all relative Markdown links resolve.
 
 ---

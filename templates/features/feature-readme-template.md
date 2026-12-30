@@ -6,6 +6,7 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 - When code is removed, delete what describes it.
 - About 250 lines at most. Table cells: two sentences, about 25 words.
 - Replace every placeholder. Delete an optional section rather than fill it with filler.
+- Write from the code. Before "Turned on by", search for flags, visibility constants and plan limits.
 -->
 
 ## Human Orientation
@@ -33,8 +34,8 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 
 <Grouped by actor. Observable behavior only: what they see, do and receive.>
 
-- **<Actor>:** <what they can do>
-- **<Actor>:** <what they can do>
+- **<Actor>**, who wants <goal>: <what they can do>
+- **<Actor>**, who wants <goal>: <what they can do>
 
 ### Scope
 
@@ -113,6 +114,31 @@ Delete this comment in the finished document. Rules: templates/README.md (or the
 | --- | --- | --- | --- |
 | <Frontend / client> | `<frontend-dir>/src/...` | `<symbol>` | <invariant> |
 | <Backend / service> | `<backend-dir>/src/...` | `<symbol>` | <invariant> |
+
+<!--
+APIs, Data and Tests: keep these three only when the feature has no sub-feature documents.
+Otherwise delete them; the sub-feature documents own that detail.
+-->
+
+### APIs
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `<METHOD>` | `/api/...` | <purpose> |
+
+### Data
+
+| Table or catalog | Holds |
+| --- | --- |
+| `<schema.table>` | <what it stores or protects> |
+
+### Tests
+
+| Behavior proven | Test | Level |
+| --- | --- | --- |
+| <rule or scenario> | `<test path>` | unit / container / browser / real provider |
+
+**Not proven yet:** <gap, or "None known">
 
 ### Related documents
 

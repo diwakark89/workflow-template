@@ -32,6 +32,15 @@ for a design (adr/).
 | --- | --- | --- | --- | --- |
 | <setting or entry> | <committed value> | <migration, admin screen or environment> | `<path>` | <what it does> |
 
+## Authorization, dependencies and impact
+
+| Field | Value |
+| --- | --- |
+| Who may change it | <role or permission, and where it is enforced> |
+| Depends on | <services, settings or data this baseline needs> |
+| Blast radius | <who and what a wrong value affects> |
+| Audit evidence | <where a change is recorded, without sensitive values> |
+
 ## Environment differences
 
 | Setting | Local | Deployed | Where to read the live value |
@@ -47,3 +56,9 @@ for a design (adr/).
 ## Related documents
 
 - <runbook, ADR, feature and query catalog links>
+
+## Notes for agents
+
+<!-- Optional. -->
+
+- <what not to infer from this baseline, or which paths are protected>

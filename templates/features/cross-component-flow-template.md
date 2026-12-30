@@ -30,17 +30,38 @@ components. Otherwise the sub-feature template is enough.
 | --- | --- | --- | --- |
 | 1 | <component> | <action> | <record, or nothing> |
 
+## Checks
+
+| Check | Made by | When it fails |
+| --- | --- | --- |
+| <authorization, validation or eligibility decision> | <component> | <what is refused and what stays unchanged> |
+
 ## States
 
 | From | To | Guard |
 | --- | --- | --- |
 | `<STATE>` | `<STATE>` | <lock, version, unique key or condition> |
 
+## Side effects and concurrency
+
+- <what else changes: events, messages, counters or caches>
+- <what two callers get when they act at the same time>
+
 ## Failure and recovery
 
 | Failure | Retry | Outcome |
 | --- | --- | --- |
 | <timeout, conflict, partial failure, stale work, outage> | <who retries, how often> | <what the person sees, or the operator action> |
+
+## Observability
+
+| Signal | Read it from | Answers |
+| --- | --- | --- |
+| <log, metric, audit record or trace, without sensitive values> | <tool or table> | <question it answers> |
+
+## When you change this flow
+
+- <contracts, documents and tests that must change with it>
 
 ## Code and evidence
 

@@ -32,3 +32,7 @@ Delete this comment in the finished record. Rules: templates/README.md (or the r
 - <What becomes easier.>
 - <What becomes harder or has to be maintained.>
 - <What would make us revisit this decision.>
+
+## Related documents and code
+
+- <feature document, data flow, earlier or later record, and the main path this governs>
