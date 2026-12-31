@@ -308,6 +308,47 @@ class TemplateFiles(DocsCase):
         self.assertEqual(["machine-path"], self.codes("docs/templates"))
 
 
+class Worktrees(DocsCase):
+    def test_a_cited_path_found_only_in_a_worktree_is_missing(self):
+        self.write(".claude/worktrees/old/platforms/__init__.py", "")
+        self.write("docs/a.md", "`platforms/__init__.py`\n")
+        self.assertEqual(["missing-path"], self.codes())
+
+    def test_a_file_name_found_only_in_a_worktree_is_unknown(self):
+        self.write(".claude/worktrees/old/web/OldTest.java", "")
+        self.write("docs/a.md", "`OldTest.java`\n")
+        self.assertEqual(["unknown-file"], self.codes())
+
+    def test_the_rest_of_the_claude_folder_is_still_searched(self):
+        self.write(".claude/settings.json", "{}\n")
+        self.write(".claude/hooks/guard/check.py", "")
+        self.write("docs/a.md", "`.claude/settings.json` `settings.json` `guard/check.py`\n")
+        self.assertEqual(["guard/check.py is .claude/hooks/guard/check.py"], self.details())
+
+    def test_a_worktrees_folder_elsewhere_is_still_searched_and_checked(self):
+        self.write("web/worktrees/pool.py", "")
+        self.write("docs/worktrees/a.md", "`worktrees/pool.py`\n")
+        self.assertEqual(["worktrees/pool.py is web/worktrees/pool.py"], self.details())
+
+    def test_worktree_documents_are_left_out_of_a_wider_folder(self):
+        self.write(".claude/worktrees/old/docs/a.md", "[x](gone.md)\n")
+        self.write(".claude/skills/s.md", "[y](lost.md)\n")
+        self.assertEqual(["lost.md"], self.details("."))
+        self.assertEqual(["lost.md"], self.details(".claude"))
+        # The .claude folder reached by a route that does not end in its name.
+        self.assertEqual(["lost.md"], self.details(".claude/skills/.."))
+
+    def test_a_folder_inside_a_worktree_can_be_checked_by_name(self):
+        self.write(".claude/worktrees/old/docs/a.md", "[x](gone.md)\n")
+        self.assertEqual(["gone.md"], self.details(".claude/worktrees/old/docs"))
+
+    def test_a_worktree_can_be_the_repository(self):
+        self.repo = self.repo / ".claude/worktrees/old"
+        self.write("web/src/service.py", "")
+        self.write("docs/a.md", "`src/service.py`\n")
+        self.assertEqual(["src/service.py is web/src/service.py"], self.details())
+
+
 class CommandLine(DocsCase):
     def run_main(self, *arguments):
         output = io.StringIO()

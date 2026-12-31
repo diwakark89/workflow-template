@@ -137,6 +137,11 @@ def _is_html(token: str) -> bool:
     return (name in HTML_ELEMENTS and tag) or "://" in token or "@" in token
 
 
+def _is_skipped(folder: str, name: str) -> bool:
+    """Build output, or the other copies of the repository that .claude/worktrees holds."""
+    return name in BUILD_FOLDERS or (name == "worktrees" and Path(folder).name == ".claude")
+
+
 class Checker:
     def __init__(self, repo: Path, templates: Path | None, ignore, history, allow_codes=()):
         self.repo = repo.resolve()
@@ -160,11 +165,11 @@ class Checker:
         self.findings.append(Finding(self.relative(doc), line, severity, code, detail))
 
     def files(self) -> list[str]:
-        """Every repository file, as a '/'-led relative path, build output excluded."""
+        """Every repository file, as a '/'-led relative path, build output and worktrees excluded."""
         if self._files is None:
             self._files = []
             for folder, folders, names in os.walk(self.repo):
-                folders[:] = [name for name in folders if name not in BUILD_FOLDERS]
+                folders[:] = [name for name in folders if not _is_skipped(folder, name)]
                 prefix = "/" + self.relative(Path(folder)) if Path(folder) != self.repo else ""
                 self._files.extend(f"{prefix}/{name}" for name in names)
         return self._files
@@ -368,11 +373,12 @@ class Checker:
             return
         # Templates are left out of a wider folder, not out of a check aimed at them.
         aimed = self.is_template(target)
-        for folder, folders, files in os.walk(target):
+        # Resolved, so that a target spelled ".." still shows whether it is the .claude folder.
+        for folder, folders, files in os.walk(target.resolve()):
             folders[:] = sorted(
                 name
                 for name in folders
-                if name not in BUILD_FOLDERS and (aimed or not self.is_template(Path(folder) / name))
+                if not _is_skipped(folder, name) and (aimed or not self.is_template(Path(folder) / name))
             )
             for name in sorted(files):
                 if name.endswith(".md"):
